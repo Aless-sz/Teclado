@@ -31,7 +31,7 @@ object DataContextPredictor {
 
     private val tokenRegex = Regex("[\\p{L}\\p{M}\\p{N}]+")
     private val emailRegex = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
-    private val phoneOrLongNumberRegex = Regex("(?<!\\d)\\+?\\d[\\d\\s()./-]{6,}\\d(?!\\d)")
+    private val phoneOrLongNumberRegex = Regex("\\+?\\d[\\d .()/-]{6,}\\d")
     private val labelledSecretRegex = Regex(
         "(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*[^\\s,;]+"
     )
