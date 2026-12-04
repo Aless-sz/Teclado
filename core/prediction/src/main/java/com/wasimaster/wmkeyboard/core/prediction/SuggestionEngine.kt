@@ -4805,10 +4805,10 @@ class SuggestionEngine(
         spellSuggestions: Boolean = allowRerank,
     ): List<String> {
         if (composing.isEmpty()) {
-            return applyDataContext(nextWords(previousWord, previousWord2, limit, previousWord3))
+            return applyDataContext(nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3)).take(limit)
         }
         if (completionLanguage != null) {
-            return applyDataContext(nativeCompletions(completionLanguage, composing, previousWord, limit))
+            return applyDataContext(nativeCompletions(completionLanguage, composing, maxOf(limit, RERANK_POOL))).take(limit)
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
             val latinCompletions = {
@@ -4821,18 +4821,18 @@ class SuggestionEngine(
             phoneticFixedStrip?.let { source ->
                 return applyDataContext(
                     fixedPhoneticStrip(
-                        backend, composing, previousWord, previousWord2, limit, phoneticSlots, source, latinCompletions,
+                        backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
                     )
-                )
+                ).take(limit)
             }
             if (!phoneticMixing) {
-                return applyDataContext(nativeReadings(backend, composing, limit, previousWord, previousWord2))
+                return applyDataContext(nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2)).take(limit)
             }
             return applyDataContext(
                 phoneticStrip(
-                    backend, composing, previousWord, previousWord2, limit, phoneticSlots, latinCompletions,
+                    backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
                 )
-            )
+            ).take(limit)
         }
 
         val lower = composing.lowered()
@@ -5139,17 +5139,14 @@ class SuggestionEngine(
             if (formsLead) list.partition(isForm).let { it.first + it.second } else list
         }
         if (caseExact) {
-            // Expanded before the slice: one key can be two words here, and a
-            // key whose spellings all disagree with what was typed is none.
-            return applyDataContext(
-                order.asSequence()
-                    .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
-                    .distinct()
-                    .take(limit)
-                    .toList()
-            )
+            // Expand the full pool before context ranking and the visible slice.
+            val expanded = order.asSequence()
+                .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
+                .distinct()
+                .toList()
+            return applyDataContext(expanded).take(limit)
         }
-        val latin = order
+        val latin = applyDataContext(order)
             .take(limit)
             // Emails are stored verbatim; case-matching the typed prefix would
             // corrupt the address ("John" -> "John.doe@..."). Commit as stored.
