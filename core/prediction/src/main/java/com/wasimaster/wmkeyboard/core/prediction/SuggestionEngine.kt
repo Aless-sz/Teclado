@@ -4805,10 +4805,14 @@ class SuggestionEngine(
         spellSuggestions: Boolean = allowRerank,
     ): List<String> {
         if (composing.isEmpty()) {
-            return applyDataContext(nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3)).take(limit)
+            return applyDataContext(
+                nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3),
+            ).take(limit)
         }
         if (completionLanguage != null) {
-            return applyDataContext(nativeCompletions(completionLanguage, composing, maxOf(limit, RERANK_POOL))).take(limit)
+            return applyDataContext(
+                nativeCompletions(completionLanguage, composing, maxOf(limit, RERANK_POOL)),
+            ).take(limit)
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
             val latinCompletions = {
@@ -4826,7 +4830,9 @@ class SuggestionEngine(
                 ).take(limit)
             }
             if (!phoneticMixing) {
-                return applyDataContext(nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2)).take(limit)
+                return applyDataContext(
+                    nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2),
+                ).take(limit)
             }
             return applyDataContext(
                 phoneticStrip(
