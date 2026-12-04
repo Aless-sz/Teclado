@@ -3,17 +3,17 @@
 Última actualización: 2026-12-04
 
 ## Identidad del proyecto
-- Nombre del proyecto: **Keyboard**.
-- Se deja de utilizar **DATA** como nombre o identidad del proyecto.
+- Nombre oficial del proyecto: **Keyboard**.
+- No se utilizará DATA como nombre, marca ni identidad del proyecto.
 - Repositorio: https://github.com/Aless-sz/Teclado
-- Rama de trabajo actual: `data-context-ai` (nombre técnico heredado; pendiente de renombrar si se decide hacerlo).
+- Rama de trabajo actual: `data-context-ai` (nombre técnico heredado; pendiente de renombrar).
 - Pull request: https://github.com/Aless-sz/Teclado/pull/1
 
 ## Objetivo de la etapa actual
 Integrar sugerencias contextuales opcionales en el teclado Android, usando únicamente contexto obtenido mediante una acción explícita del usuario. La integración debe respetar campos sensibles, modo incógnito, límites de retención y el motor de predicción existente.
 
 ## Avances confirmados
-- [x] Se creó `DataContextPredictor` para dar prioridad a candidatos presentes en el contexto suministrado.
+- [x] Se añadió un predictor contextual que prioriza candidatos presentes en el contexto suministrado. Su identificador Kotlin actual todavía conserva el nombre heredado `DataContextPredictor`; queda pendiente renombrarlo a una denominación propia de Keyboard.
 - [x] El contexto tiene una caducidad máxima de 30 segundos.
 - [x] Se limita el texto procesado y se filtran patrones comunes de correo, teléfono y secretos etiquetados.
 - [x] El contexto solo se acepta cuando corresponde a la misma aplicación del campo activo.
@@ -24,17 +24,19 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
+- Título del PR actualizado a Keyboard.
 - CodeRabbit: se solicitó una nueva revisión. La última respuesta consultada confirmó que la revisión fue activada; todavía no se ha confirmado un informe final completo.
 - Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto.
 - CI/compilación Android y suite completa de pruebas: pendientes de verificar. No se registran como exitosas hasta contar con resultados comprobables.
 
 ## Próximos pasos
 1. Obtener el resultado final de CodeRabbit y revisar cada hallazgo.
-2. Ejecutar compilación Android y pruebas unitarias relevantes.
-3. Corregir problemas confirmados y añadir pruebas de regresión cuando corresponda.
-4. Revisar privacidad, limpieza del ciclo de vida y rendimiento.
-5. Actualizar este archivo después de cada avance verificable.
-6. No fusionar el PR hasta completar las verificaciones.
+2. Renombrar los identificadores internos heredados y la rama de trabajo para que el código y GitHub reflejen Keyboard, comprobando todas sus referencias y pruebas.
+3. Ejecutar compilación Android y pruebas unitarias relevantes.
+4. Corregir problemas confirmados y añadir pruebas de regresión cuando corresponda.
+5. Revisar privacidad, limpieza del ciclo de vida y rendimiento.
+6. Actualizar este archivo después de cada avance verificable.
+7. No fusionar el PR hasta completar las verificaciones.
 
 ## Criterio de registro
 Anotar solo cambios realizados y resultados observados. Diferenciar siempre entre pendiente, ejecutado y aprobado; nunca marcar una prueba como exitosa sin evidencia.
