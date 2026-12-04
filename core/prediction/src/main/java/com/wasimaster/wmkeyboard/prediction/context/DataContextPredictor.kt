@@ -7,15 +7,21 @@ import java.util.Locale
  * Ranks suggestions using text the caller has explicitly collected as context.
  *
  * This class never reads the screen, accesses an AccessibilityService, or stores
- * text. The caller is responsible for consent, sensitive-field checks, and
- * passing only a short-lived context snapshot.
+ * text outside the supplied snapshot. The caller is responsible for consent,
+ * sensitive-field checks, and clearing the snapshot when its session ends.
  */
 object DataContextPredictor {
+
+    /** Context snapshots expire quickly and are never persisted by this class. */
+    const val MAX_AGE_MILLIS = 30_000L
+    private const val MAX_CONTEXT_CHARS = 4_000
+    private const val MAX_AGE_NANOS = MAX_AGE_MILLIS * 1_000_000L
 
     data class ContextSnapshot(
         val visibleText: String = "",
         val recentConversation: String = "",
         val appPackage: String? = null,
+        val capturedAtNanos: Long = System.nanoTime(),
     )
 
     data class RankedSuggestion(
@@ -24,21 +30,49 @@ object DataContextPredictor {
     )
 
     private val tokenRegex = Regex("[\\p{L}\\p{M}\\p{N}]+")
-    private const val MAX_CONTEXT_CHARS = 4_000
+    private val emailRegex = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
+    private val phoneOrLongNumberRegex = Regex("(?<!\\d)\\+?\\d[\\d\\s()./-]{6,}\\d(?!\\d)")
+    private val labelledSecretRegex = Regex(
+        "(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*[^\\s,;]+"
+    )
+
+    /**
+     * Builds a short-lived snapshot after removing common direct identifiers
+     * and labelled secrets. The caller must still gate capture on explicit
+     * user action and the current editor's privacy state.
+     */
+    fun createSnapshot(
+        visibleText: String,
+        appPackage: String? = null,
+        recentConversation: String = "",
+    ): ContextSnapshot = ContextSnapshot(
+        visibleText = sanitize(visibleText).takeLast(MAX_CONTEXT_CHARS),
+        recentConversation = sanitize(recentConversation).takeLast(MAX_CONTEXT_CHARS),
+        appPackage = appPackage,
+    )
 
     /**
      * Adds a contextual boost to candidates already produced by the keyboard's
      * existing language model. It does not replace the base prediction engine.
+     * Expired snapshots are ignored, preserving the engine's original order.
      */
     fun rank(
         candidates: List<String>,
         context: ContextSnapshot,
         locale: Locale = Locale.getDefault(),
+        nowNanos: Long = System.nanoTime(),
     ): List<RankedSuggestion> {
         if (candidates.isEmpty()) return emptyList()
+        if (nowNanos < context.capturedAtNanos ||
+            nowNanos - context.capturedAtNanos > MAX_AGE_NANOS
+        ) {
+            return candidates.mapIndexed { index, word ->
+                RankedSuggestion(word, -index * 0.0001)
+            }
+        }
 
-        val visible = normalize(context.visibleText.takeLast(MAX_CONTEXT_CHARS), locale)
-        val conversation = normalize(context.recentConversation.takeLast(MAX_CONTEXT_CHARS), locale)
+        val visible = normalize(sanitize(context.visibleText).takeLast(MAX_CONTEXT_CHARS), locale)
+        val conversation = normalize(sanitize(context.recentConversation).takeLast(MAX_CONTEXT_CHARS), locale)
         val visibleWords = tokens(visible).toSet()
         val conversationWords = tokens(conversation).toSet()
 
@@ -50,6 +84,11 @@ object DataContextPredictor {
             RankedSuggestion(candidate, visibleBoost + conversationBoost - index * 0.0001)
         }.sortedByDescending { it.score }
     }
+
+    private fun sanitize(value: String): String = value
+        .replace(emailRegex, " ")
+        .replace(phoneOrLongNumberRegex, " ")
+        .replace(labelledSecretRegex, " ")
 
     private fun normalize(value: String, locale: Locale): String =
         Normalizer.normalize(value.lowercase(locale), Normalizer.Form.NFKC)
