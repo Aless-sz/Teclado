@@ -1325,9 +1325,11 @@ open class WMKeyboardService : InputMethodService() {
         suggestionEngine?.dataContextSnapshot = null
     }
 
-    private fun dataContextAllowed(): Boolean {
+    private fun dataContextAllowed(screen: ScreenContextService.Screen): Boolean {
         val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
         val state = _uiState.value
+        // Never let a screen read from one app influence suggestions in another.
+        if (screen.packageName.isBlank() || screen.packageName != info.packageName) return false
         return currentInputConnection != null &&
             !isSecretField(info) &&
             !state.incognitoOn &&
@@ -1337,7 +1339,7 @@ open class WMKeyboardService : InputMethodService() {
 
     private fun rememberDataContext(screen: ScreenContextService.Screen?) {
         clearDataContext()
-        if (screen == null || screen.text.isBlank() || !dataContextAllowed()) return
+        if (screen == null || screen.text.isBlank() || !dataContextAllowed(screen)) return
         val engine = suggestionEngine ?: return
         val snapshot = DataContextPredictor.createSnapshot(
             visibleText = screen.text,
