@@ -6009,6 +6009,13 @@ open class WMKeyboardService : InputMethodService() {
                 suggestionEngine?.contactCapitalsEnabled = !it
             }
         }
+        // DATA context is private-field data too: drop it immediately when
+        // either the editor or the keyboard enters a protected mode.
+        serviceScope.launch {
+            _uiState.map { it.secureField || it.incognitoOn || it.settings.incognito }
+                .distinctUntilChanged()
+                .collect { protected -> if (protected) clearDataContext() }
+        }
         watchNoteLineChip()
         // The toolbar's status icons follow their settings (#1453).
         serviceScope.launch {
@@ -11076,7 +11083,10 @@ open class WMKeyboardService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         inputStarts++
         // Context belongs to one explicit screen-read session, never the next field.
-        if (!restarting || isSecretField(attribute)) clearDataContext()
+        val capturedPackage = suggestionEngine?.dataContextSnapshot?.appPackage
+        if (!restarting || isSecretField(attribute) || capturedPackage != attribute?.packageName) {
+            clearDataContext()
+        }
         // Another app came up under a translation of the last one's screen (#1592).
         screenTranslationApp?.let { if (it != attribute?.packageName) closeScreenTranslation() }
         // A held app hide (Messenger's edit box replacing its composer): the
