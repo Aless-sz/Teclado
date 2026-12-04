@@ -289,6 +289,19 @@ class SuggestionEngineTest {
         assertFalse("dujon" in e.suggest("d", previousWord = "cholo", limit = 3))
     }
 
+    @Test fun explicitScreenContextCanRerankNextWordPredictions() {
+        val lexicon = UserLexicon(null)
+        repeat(3) { lexicon.learnBigram("the", "hello") }
+        repeat(2) { lexicon.learnBigram("the", "world") }
+        val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
+
+        assertEquals("hello", e.suggest("", previousWord = "the").first())
+        e.dataContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor.createSnapshot(
+            visibleText = "The world is waiting",
+        )
+        assertEquals("world", e.suggest("", previousWord = "the").first())
+    }
+
     @Test fun nextWordsAreUnchangedByTheCarry() {
         val lexicon = UserLexicon(null)
         repeat(2) { lexicon.learnBigram("good", "morning") }
