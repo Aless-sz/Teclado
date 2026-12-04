@@ -289,6 +289,16 @@ class SuggestionEngineTest {
         assertFalse("dujon" in e.suggest("d", previousWord = "cholo", limit = 3))
     }
 
+    @Test fun explicitScreenContextCanRerankTypedCandidatesBeyondVisibleLimit() {
+        val e = engine()
+        assertEquals("hello", e.suggest("he", previousWord = null, limit = 1).first())
+
+        e.dataContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor.createSnapshot(
+            visibleText = "Please help me",
+        )
+        assertEquals("help", e.suggest("he", previousWord = null, limit = 1).first())
+    }
+
     @Test fun explicitScreenContextCanRerankNextWordPredictions() {
         val lexicon = UserLexicon(null)
         repeat(3) { lexicon.learnBigram("the", "hello") }
