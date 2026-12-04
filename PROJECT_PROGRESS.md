@@ -13,7 +13,7 @@
 Integrar sugerencias contextuales opcionales en el teclado Android, usando únicamente contexto obtenido mediante una acción explícita del usuario. La integración debe respetar campos sensibles, modo incógnito, límites de retención y el motor de predicción existente.
 
 ## Avances confirmados
-- [x] Se añadió un predictor contextual que prioriza candidatos presentes en el contexto suministrado. Su identificador Kotlin actual todavía conserva el nombre heredado `DataContextPredictor`; queda pendiente renombrarlo a una denominación propia de Keyboard.
+- [x] Se renombró el predictor interno a `KeyboardContextPredictor`; se actualizaron sus importaciones, usos y prueba unitaria.
 - [x] El contexto tiene una caducidad máxima de 30 segundos.
 - [x] Se limita el texto procesado y se filtran patrones comunes de correo, teléfono y secretos etiquetados.
 - [x] El contexto solo se acepta cuando corresponde a la misma aplicación del campo activo.
@@ -21,6 +21,11 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - [x] El servicio limpia el contexto al finalizar el campo, cambiar de aplicación o entrar en modos protegidos.
 - [x] Hay pruebas unitarias del predictor para orden, normalización, caducidad, filtrado y listas vacías.
 - [x] El motor aplica el reordenamiento contextual a distintas rutas de sugerencias sin cambiar la pertenencia de candidatos.
+
+## Cambios de esta actualización
+- [x] Renombrados `DataContextPredictor.kt` y `DataContextPredictorTest.kt` a nombres propios de Keyboard.
+- [x] Actualizadas las referencias del predictor en el motor de sugerencias y el servicio IME.
+- [ ] Compilación y pruebas pendientes; este cambio de nombres no se considera validado hasta ejecutar CI.
 
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
@@ -31,7 +36,7 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 
 ## Próximos pasos
 1. Obtener el resultado final de CodeRabbit y revisar cada hallazgo.
-2. Renombrar los identificadores internos heredados y la rama de trabajo para que el código y GitHub reflejen Keyboard, comprobando todas sus referencias y pruebas.
+2. Renombrar la rama de trabajo heredada y comprobar las referencias restantes de nomenclatura.
 3. Ejecutar compilación Android y pruebas unitarias relevantes.
 4. Corregir problemas confirmados y añadir pruebas de regresión cuando corresponda.
 5. Revisar privacidad, limpieza del ciclo de vida y rendimiento.

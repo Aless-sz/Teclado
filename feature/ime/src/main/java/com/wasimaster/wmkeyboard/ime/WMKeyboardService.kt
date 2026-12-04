@@ -359,7 +359,7 @@ import com.wasimaster.wmkeyboard.core.settings.EmojiFontChoice
 import com.wasimaster.wmkeyboard.core.settings.EmojiInsertMode
 import com.wasimaster.wmkeyboard.core.accessibility.KeyboardPassthrough
 import com.wasimaster.wmkeyboard.core.accessibility.ScreenContextService
-import com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor
+import com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor
 import com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService
 import com.wasimaster.wmkeyboard.core.settings.HardwareKeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.KeySoundStyle
@@ -1341,13 +1341,13 @@ open class WMKeyboardService : InputMethodService() {
         clearDataContext()
         if (screen == null || screen.text.isBlank() || !dataContextAllowed(screen)) return
         val engine = suggestionEngine ?: return
-        val snapshot = DataContextPredictor.createSnapshot(
+        val snapshot = KeyboardContextPredictor.createSnapshot(
             visibleText = screen.text,
             appPackage = screen.packageName,
         )
         engine.dataContextSnapshot = snapshot
         dataContextExpiryJob = serviceScope.launch {
-            delay(DataContextPredictor.MAX_AGE_MILLIS)
+            delay(KeyboardContextPredictor.MAX_AGE_MILLIS)
             if (engine.dataContextSnapshot === snapshot) {
                 engine.dataContextSnapshot = null
             }

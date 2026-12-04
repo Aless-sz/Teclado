@@ -1,6 +1,6 @@
 package com.wasimaster.wmkeyboard.core.prediction
 
-import com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor
+import com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor
 import com.wasimaster.wmkeyboard.core.dictionaries.DictionaryCapitals
 import com.wasimaster.wmkeyboard.core.gesture.DuetBeam
 import com.wasimaster.wmkeyboard.core.gesture.DuetWorkspace
@@ -405,12 +405,12 @@ class SuggestionEngine(
      * Null by default; this engine never reads the screen or collects context.
      */
     @Volatile
-    var dataContextSnapshot: DataContextPredictor.ContextSnapshot? = null
+    var dataContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
 
     /** Applies DATA's lightweight context ranking without changing candidate membership. */
     private fun applyDataContext(words: List<String>): List<String> {
         val snapshot = dataContextSnapshot ?: return words
-        return DataContextPredictor.rank(words, snapshot, Locale.ROOT).map { it.word }
+        return KeyboardContextPredictor.rank(words, snapshot, Locale.ROOT).map { it.word }
     }
 
     /**

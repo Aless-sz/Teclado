@@ -6,13 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
-class DataContextPredictorTest {
+class KeyboardContextPredictorTest {
 
     @Test
     fun visibleScreenWordsRankAheadOfUnrelatedCandidates() {
-        val ranked = DataContextPredictor.rank(
+        val ranked = KeyboardContextPredictor.rank(
             candidates = listOf("hola", "Minecraft", "mañana"),
-            context = DataContextPredictor.createSnapshot("Abriendo Minecraft ahora"),
+            context = KeyboardContextPredictor.createSnapshot("Abriendo Minecraft ahora"),
             locale = Locale("es", "CL"),
         )
 
@@ -21,9 +21,9 @@ class DataContextPredictorTest {
 
     @Test
     fun recentConversationProvidesASecondaryContextBoost() {
-        val ranked = DataContextPredictor.rank(
+        val ranked = KeyboardContextPredictor.rank(
             candidates = listOf("hola", "partida", "juego"),
-            context = DataContextPredictor.createSnapshot(
+            context = KeyboardContextPredictor.createSnapshot(
                 visibleText = "El juego comienza pronto",
                 recentConversation = "¿Jugamos otra partida?",
             ),
@@ -35,9 +35,9 @@ class DataContextPredictorTest {
 
     @Test
     fun matchingIsCaseInsensitiveAndUnicodeNormalized() {
-        val ranked = DataContextPredictor.rank(
+        val ranked = KeyboardContextPredictor.rank(
             candidates = listOf("CAFÉ", "té"),
-            context = DataContextPredictor.createSnapshot("Tomemos café"),
+            context = KeyboardContextPredictor.createSnapshot("Tomemos café"),
             locale = Locale("es", "CL"),
         )
 
@@ -47,16 +47,16 @@ class DataContextPredictorTest {
     @Test
     fun expiredContextDoesNotChangeOriginalCandidateOrder() {
         val captured = 1_000_000L
-        val context = DataContextPredictor.ContextSnapshot(
+        val context = KeyboardContextPredictor.ContextSnapshot(
             visibleText = "Minecraft",
             capturedAtNanos = captured,
         )
 
-        val ranked = DataContextPredictor.rank(
+        val ranked = KeyboardContextPredictor.rank(
             candidates = listOf("hola", "Minecraft"),
             context = context,
             locale = Locale("es", "CL"),
-            nowNanos = captured + DataContextPredictor.MAX_AGE_MILLIS * 1_000_000L + 1L,
+            nowNanos = captured + KeyboardContextPredictor.MAX_AGE_MILLIS * 1_000_000L + 1L,
         )
 
         assertEquals(listOf("hola", "Minecraft"), ranked.map { it.word })
@@ -64,7 +64,7 @@ class DataContextPredictorTest {
 
     @Test
     fun snapshotRedactsEmailPhoneAndLabelledSecrets() {
-        val snapshot = DataContextPredictor.createSnapshot(
+        val snapshot = KeyboardContextPredictor.createSnapshot(
             "Contacta a ana@example.com o +56912345678. password: secreto Minecraft"
         )
 
@@ -77,8 +77,8 @@ class DataContextPredictorTest {
     @Test
     fun emptyCandidatesReturnAnEmptyList() {
         assertEquals(
-            emptyList<DataContextPredictor.RankedSuggestion>(),
-            DataContextPredictor.rank(emptyList(), DataContextPredictor.createSnapshot("")),
+            emptyList<KeyboardContextPredictor.RankedSuggestion>(),
+            KeyboardContextPredictor.rank(emptyList(), KeyboardContextPredictor.createSnapshot("")),
         )
     }
 }

@@ -10,7 +10,7 @@ import java.util.Locale
  * text outside the supplied snapshot. The caller is responsible for consent,
  * sensitive-field checks, and clearing the snapshot when its session ends.
  */
-object DataContextPredictor {
+object KeyboardContextPredictor {
 
     /** Context snapshots expire quickly and are never persisted by this class. */
     const val MAX_AGE_MILLIS = 30_000L
