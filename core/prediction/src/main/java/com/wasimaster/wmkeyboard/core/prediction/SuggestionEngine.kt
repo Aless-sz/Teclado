@@ -1,5 +1,6 @@
 package com.wasimaster.wmkeyboard.core.prediction
 
+import com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor
 import com.wasimaster.wmkeyboard.core.dictionaries.DictionaryCapitals
 import com.wasimaster.wmkeyboard.core.gesture.DuetBeam
 import com.wasimaster.wmkeyboard.core.gesture.DuetWorkspace
@@ -397,6 +398,19 @@ class SuggestionEngine(
      */
     @Volatile
     var contextWords: Set<String> = emptySet()
+
+    /**
+     * Optional short-lived context supplied by an explicit user action.
+     * Null by default; this engine never reads the screen or collects context.
+     */
+    @Volatile
+    var dataContextSnapshot: DataContextPredictor.ContextSnapshot? = null
+
+    /** Applies DATA's lightweight context ranking without changing candidate membership. */
+    private fun applyDataContext(words: List<String>): List<String> {
+        val snapshot = dataContextSnapshot ?: return words
+        return DataContextPredictor.rank(words, snapshot).map { it.word }
+    }
 
     /**
      * Optional reordering model over the ranked top candidates; see
@@ -5121,11 +5135,13 @@ class SuggestionEngine(
         if (caseExact) {
             // Expanded before the slice: one key can be two words here, and a
             // key whose spellings all disagree with what was typed is none.
-            return order.asSequence()
-                .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
-                .distinct()
-                .take(limit)
-                .toList()
+            return applyDataContext(
+                order.asSequence()
+                    .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
+                    .distinct()
+                    .take(limit)
+                    .toList()
+            )
         }
         val latin = order
             .take(limit)
@@ -5135,8 +5151,8 @@ class SuggestionEngine(
             // re-cased to follow what they have typed so far — the typed
             // pattern still wins, so a deliberate "BOSTON" is not undone.
             .map { if (it.contains('@')) it else matchCase(composing, displayForm(it, lower)) }
-        if (ambiguous) return latin
-        return withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots)
+        if (ambiguous) return applyDataContext(latin)
+        return applyDataContext(withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots))
     }
 
     /**
