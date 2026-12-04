@@ -295,11 +295,11 @@ class SuggestionEngineTest {
         repeat(2) { lexicon.learnBigram("the", "world") }
         val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
 
-        assertEquals("hello", e.suggest("", previousWord = "the").first())
+        assertEquals("hello", e.suggest("", previousWord = "the", limit = 1).first())
         e.dataContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor.createSnapshot(
             visibleText = "The world is waiting",
         )
-        assertEquals("world", e.suggest("", previousWord = "the").first())
+        assertEquals("world", e.suggest("", previousWord = "the", limit = 1).first())
     }
 
     @Test fun nextWordsAreUnchangedByTheCarry() {
