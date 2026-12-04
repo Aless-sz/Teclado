@@ -293,7 +293,7 @@ class SuggestionEngineTest {
         val e = engine()
         assertEquals("hello", e.suggest("he", previousWord = null, limit = 1).first())
 
-        e.dataContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
             visibleText = "Please help me",
         )
         assertEquals("help", e.suggest("he", previousWord = null, limit = 1).first())
@@ -306,7 +306,7 @@ class SuggestionEngineTest {
         val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
 
         assertEquals("hello", e.suggest("", previousWord = "the", limit = 1).first())
-        e.dataContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
             visibleText = "The world is waiting",
         )
         assertEquals("world", e.suggest("", previousWord = "the", limit = 1).first())

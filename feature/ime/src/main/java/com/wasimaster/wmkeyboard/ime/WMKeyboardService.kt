@@ -1317,15 +1317,15 @@ open class WMKeyboardService : InputMethodService() {
     private var suggestionEngine: SuggestionEngine? = null
 
     /** The screen context captured by the user's explicit Ask AI action. */
-    private var dataContextExpiryJob: Job? = null
+    private var keyboardContextExpiryJob: Job? = null
 
-    private fun clearDataContext() {
-        dataContextExpiryJob?.cancel()
-        dataContextExpiryJob = null
-        suggestionEngine?.dataContextSnapshot = null
+    private fun clearKeyboardContext() {
+        keyboardContextExpiryJob?.cancel()
+        keyboardContextExpiryJob = null
+        suggestionEngine?.keyboardContextSnapshot = null
     }
 
-    private fun dataContextAllowed(screen: ScreenContextService.Screen): Boolean {
+    private fun keyboardContextAllowed(screen: ScreenContextService.Screen): Boolean {
         val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
         val state = _uiState.value
         // Never let a screen read from one app influence suggestions in another.
@@ -1337,19 +1337,19 @@ open class WMKeyboardService : InputMethodService() {
             !fieldWantsIncognito(state.settings, info)
     }
 
-    private fun rememberDataContext(screen: ScreenContextService.Screen?) {
-        clearDataContext()
-        if (screen == null || screen.text.isBlank() || !dataContextAllowed(screen)) return
+    private fun rememberKeyboardContext(screen: ScreenContextService.Screen?) {
+        clearKeyboardContext()
+        if (screen == null || screen.text.isBlank() || !keyboardContextAllowed(screen)) return
         val engine = suggestionEngine ?: return
         val snapshot = KeyboardContextPredictor.createSnapshot(
             visibleText = screen.text,
             appPackage = screen.packageName,
         )
-        engine.dataContextSnapshot = snapshot
-        dataContextExpiryJob = serviceScope.launch {
+        engine.keyboardContextSnapshot = snapshot
+        keyboardContextExpiryJob = serviceScope.launch {
             delay(KeyboardContextPredictor.MAX_AGE_MILLIS)
-            if (engine.dataContextSnapshot === snapshot) {
-                engine.dataContextSnapshot = null
+            if (engine.keyboardContextSnapshot === snapshot) {
+                engine.keyboardContextSnapshot = null
             }
         }
     }
@@ -6016,7 +6016,7 @@ open class WMKeyboardService : InputMethodService() {
         serviceScope.launch {
             _uiState.map { it.secureField || it.incognitoOn || it.settings.incognito }
                 .distinctUntilChanged()
-                .collect { protected -> if (protected) clearDataContext() }
+                .collect { protected -> if (protected) clearKeyboardContext() }
         }
         watchNoteLineChip()
         // The toolbar's status icons follow their settings (#1453).
@@ -10564,7 +10564,7 @@ open class WMKeyboardService : InputMethodService() {
     private fun askAiAboutScreen() {
         val service = ScreenContextService.current
         if (service == null) {
-            clearDataContext()
+            clearKeyboardContext()
             openAskAiSheet(null)
             return
         }
@@ -10572,7 +10572,7 @@ open class WMKeyboardService : InputMethodService() {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
             // DATA may use this screen only when the focused editor is eligible.
             // Ask AI's existing attachment flow remains independent.
-            rememberDataContext(screen)
+            rememberKeyboardContext(screen)
             openAskAiSheet(screen)
         }
     }
@@ -11085,9 +11085,9 @@ open class WMKeyboardService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         inputStarts++
         // Context belongs to one explicit screen-read session, never the next field.
-        val capturedPackage = suggestionEngine?.dataContextSnapshot?.appPackage
+        val capturedPackage = suggestionEngine?.keyboardContextSnapshot?.appPackage
         if (!restarting || isSecretField(attribute) || capturedPackage != attribute?.packageName) {
-            clearDataContext()
+            clearKeyboardContext()
         }
         // Another app came up under a translation of the last one's screen (#1592).
         screenTranslationApp?.let { if (it != attribute?.packageName) closeScreenTranslation() }
@@ -13237,7 +13237,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
-        clearDataContext()
+        clearKeyboardContext()
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
         // has let go of them; the computer's keyboard box goes with it.

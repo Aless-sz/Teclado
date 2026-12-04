@@ -405,11 +405,11 @@ class SuggestionEngine(
      * Null by default; this engine never reads the screen or collects context.
      */
     @Volatile
-    var dataContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
+    var keyboardContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
 
-    /** Applies DATA's lightweight context ranking without changing candidate membership. */
-    private fun applyDataContext(words: List<String>): List<String> {
-        val snapshot = dataContextSnapshot ?: return words
+    /** Applies Keyboard's lightweight context ranking without changing candidate membership. */
+    private fun applyKeyboardContext(words: List<String>): List<String> {
+        val snapshot = keyboardContextSnapshot ?: return words
         return KeyboardContextPredictor.rank(words, snapshot, Locale.ROOT).map { it.word }
     }
 
@@ -4806,12 +4806,12 @@ class SuggestionEngine(
         spellSuggestions: Boolean = allowRerank,
     ): List<String> {
         if (composing.isEmpty()) {
-            return applyDataContext(
+            return applyKeyboardContext(
                 nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3),
             ).take(limit)
         }
         if (completionLanguage != null) {
-            return applyDataContext(
+            return applyKeyboardContext(
                 nativeCompletions(completionLanguage, composing, maxOf(limit, RERANK_POOL)),
             ).take(limit)
         }
@@ -4824,18 +4824,18 @@ class SuggestionEngine(
                 )
             }
             phoneticFixedStrip?.let { source ->
-                return applyDataContext(
+                return applyKeyboardContext(
                     fixedPhoneticStrip(
                         backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
                     )
                 ).take(limit)
             }
             if (!phoneticMixing) {
-                return applyDataContext(
+                return applyKeyboardContext(
                     nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2),
                 ).take(limit)
             }
-            return applyDataContext(
+            return applyKeyboardContext(
                 phoneticStrip(
                     backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
                 )
@@ -5151,9 +5151,9 @@ class SuggestionEngine(
                 .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
                 .distinct()
                 .toList()
-            return applyDataContext(expanded).take(limit)
+            return applyKeyboardContext(expanded).take(limit)
         }
-        val latin = applyDataContext(order)
+        val latin = applyKeyboardContext(order)
             .take(limit)
             // Emails are stored verbatim; case-matching the typed prefix would
             // corrupt the address ("John" -> "John.doe@..."). Commit as stored.
@@ -5161,8 +5161,8 @@ class SuggestionEngine(
             // re-cased to follow what they have typed so far — the typed
             // pattern still wins, so a deliberate "BOSTON" is not undone.
             .map { if (it.contains('@')) it else matchCase(composing, displayForm(it, lower)) }
-        if (ambiguous) return applyDataContext(latin)
-        return applyDataContext(withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots))
+        if (ambiguous) return applyKeyboardContext(latin)
+        return applyKeyboardContext(withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots))
     }
 
     /**

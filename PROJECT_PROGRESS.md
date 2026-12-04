@@ -23,9 +23,9 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - [x] El motor aplica el reordenamiento contextual a distintas rutas de sugerencias sin cambiar la pertenencia de candidatos.
 
 ## Cambios de esta actualización
-- [x] Renombrados `DataContextPredictor.kt` y `DataContextPredictorTest.kt` a nombres propios de Keyboard.
-- [x] Actualizadas las referencias del predictor en el motor de sugerencias y el servicio IME.
-- [ ] Compilación y pruebas pendientes; este cambio de nombres no se considera validado hasta ejecutar CI.
+- [x] Renombrados `KeyboardContextPredictor.kt` y `KeyboardContextPredictorTest.kt`; no quedan identificadores de producto heredados en el flujo contextual.
+- [x] Renombrados los miembros y métodos del flujo contextual a `keyboardContext*` / `applyKeyboardContext` / `clearKeyboardContext` / `rememberKeyboardContext`.
+- [ ] Compilación y pruebas pendientes; estos cambios de nombres no se consideran validados hasta ejecutar CI.
 
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
