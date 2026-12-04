@@ -6011,7 +6011,7 @@ open class WMKeyboardService : InputMethodService() {
                 suggestionEngine?.contactCapitalsEnabled = !it
             }
         }
-        // DATA context is private-field data too: drop it immediately when
+        // Keyboard's contextual snapshot is private-field data too: drop it immediately when
         // either the editor or the keyboard enters a protected mode.
         serviceScope.launch {
             _uiState.map { it.secureField || it.incognitoOn || it.settings.incognito }
@@ -10570,7 +10570,7 @@ open class WMKeyboardService : InputMethodService() {
         }
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            // DATA may use this screen only when the focused editor is eligible.
+            // Keyboard may use this screen only when the focused editor is eligible.
             // Ask AI's existing attachment flow remains independent.
             rememberKeyboardContext(screen)
             openAskAiSheet(screen)
