@@ -26,6 +26,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.ln1p
+import java.util.Locale
 
 /**
  * A secondary-language word list paired with the id of the language it belongs
@@ -409,7 +410,7 @@ class SuggestionEngine(
     /** Applies DATA's lightweight context ranking without changing candidate membership. */
     private fun applyDataContext(words: List<String>): List<String> {
         val snapshot = dataContextSnapshot ?: return words
-        return DataContextPredictor.rank(words, snapshot).map { it.word }
+        return DataContextPredictor.rank(words, snapshot, Locale.ROOT).map { it.word }
     }
 
     /**
