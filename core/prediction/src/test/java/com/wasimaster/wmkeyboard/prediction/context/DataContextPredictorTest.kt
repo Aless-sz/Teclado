@@ -2,6 +2,7 @@ package com.wasimaster.wmkeyboard.prediction.context
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -70,7 +71,7 @@ class DataContextPredictorTest {
         assertFalse(snapshot.visibleText.contains("ana@example.com"))
         assertFalse(snapshot.visibleText.contains("+56912345678"))
         assertFalse(snapshot.visibleText.contains("secreto"))
-        assert(snapshot.visibleText.contains("Minecraft"))
+        assertTrue(snapshot.visibleText.contains("Minecraft"))
     }
 
     @Test
