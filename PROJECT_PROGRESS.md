@@ -30,13 +30,13 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
 - Título del PR actualizado a Keyboard.
-- CodeRabbit: se solicitó una nueva revisión. La última respuesta consultada confirmó que la revisión fue activada; todavía no se ha confirmado un informe final completo.
+- CodeRabbit: se solicitó revisión del head `3dbfee813ee802a6784c69a280b095a364f0c37f`; la solicitud quedó publicada y está pendiente la respuesta para este head.
 - Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto.
-- CI/compilación Android y suite completa de pruebas: pendientes de verificar. No se registran como exitosas hasta contar con resultados comprobables.
+- El repositorio tiene `.github/workflows/ci.yml`, pero no se encontró una ejecución asociada al head consultado. CI/compilación Android y suite completa de pruebas: pendientes de verificar; no se registran como exitosas.
 
 ## Próximos pasos
 1. Obtener el resultado final de CodeRabbit y revisar cada hallazgo.
-2. Renombrar la rama de trabajo heredada y comprobar las referencias restantes de nomenclatura.
+2. Renombrar la rama de trabajo heredada `data-context-ai` cuando pueda actualizarse el destino del PR sin perder su historial ni revisión.
 3. Ejecutar compilación Android y pruebas unitarias relevantes.
 4. Corregir problemas confirmados y añadir pruebas de regresión cuando corresponda.
 5. Revisar privacidad, limpieza del ciclo de vida y rendimiento.
