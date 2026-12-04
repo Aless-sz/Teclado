@@ -359,6 +359,7 @@ import com.wasimaster.wmkeyboard.core.settings.EmojiFontChoice
 import com.wasimaster.wmkeyboard.core.settings.EmojiInsertMode
 import com.wasimaster.wmkeyboard.core.accessibility.KeyboardPassthrough
 import com.wasimaster.wmkeyboard.core.accessibility.ScreenContextService
+import com.wasimaster.wmkeyboard.prediction.context.DataContextPredictor
 import com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService
 import com.wasimaster.wmkeyboard.core.settings.HardwareKeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.KeySoundStyle
@@ -1314,6 +1315,42 @@ open class WMKeyboardService : InputMethodService() {
 
     private lateinit var settingsRepository: SettingsRepository
     private var suggestionEngine: SuggestionEngine? = null
+
+    /** The screen context captured by the user's explicit Ask AI action. */
+    private var dataContextExpiryJob: Job? = null
+
+    private fun clearDataContext() {
+        dataContextExpiryJob?.cancel()
+        dataContextExpiryJob = null
+        suggestionEngine?.dataContextSnapshot = null
+    }
+
+    private fun dataContextAllowed(): Boolean {
+        val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
+        val state = _uiState.value
+        return currentInputConnection != null &&
+            !isSecretField(info) &&
+            !state.incognitoOn &&
+            !state.settings.incognito &&
+            !fieldWantsIncognito(state.settings, info)
+    }
+
+    private fun rememberDataContext(screen: ScreenContextService.Screen?) {
+        clearDataContext()
+        if (screen == null || screen.text.isBlank() || !dataContextAllowed()) return
+        val engine = suggestionEngine ?: return
+        val snapshot = DataContextPredictor.createSnapshot(
+            visibleText = screen.text,
+            appPackage = screen.packageName,
+        )
+        engine.dataContextSnapshot = snapshot
+        dataContextExpiryJob = serviceScope.launch {
+            delay(DataContextPredictor.MAX_AGE_MILLIS)
+            if (engine.dataContextSnapshot === snapshot) {
+                engine.dataContextSnapshot = null
+            }
+        }
+    }
     private var emojiSearch: EmojiSearch? = null
     private var emojiSuggester: EmojiSuggester? = null
 
@@ -10518,11 +10555,15 @@ open class WMKeyboardService : InputMethodService() {
     private fun askAiAboutScreen() {
         val service = ScreenContextService.current
         if (service == null) {
+            clearDataContext()
             openAskAiSheet(null)
             return
         }
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
+            // DATA may use this screen only when the focused editor is eligible.
+            // Ask AI's existing attachment flow remains independent.
+            rememberDataContext(screen)
             openAskAiSheet(screen)
         }
     }
@@ -11034,6 +11075,8 @@ open class WMKeyboardService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         inputStarts++
+        // Context belongs to one explicit screen-read session, never the next field.
+        if (!restarting || isSecretField(attribute)) clearDataContext()
         // Another app came up under a translation of the last one's screen (#1592).
         screenTranslationApp?.let { if (it != attribute?.packageName) closeScreenTranslation() }
         // A held app hide (Messenger's edit box replacing its composer): the
@@ -13182,6 +13225,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        clearDataContext()
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
         // has let go of them; the computer's keyboard box goes with it.
