@@ -278,15 +278,118 @@ class SuggestionEngineTest {
         assertFalse("dujon" in e.suggest("dx", previousWord = "cholo", limit = 3))
     }
 
+    @Test fun aContextPromotedNextWordStaysVisibleAfterTheFirstLetter() {
+        val e = followersEngine()
+        e.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "dujon",
+            )
+        assertEquals("dujon", e.suggest("", previousWord = "cholo", limit = 3).first())
+        assertEquals("dujon", e.suggest("d", previousWord = "cholo", limit = 3).first())
+    }
+
     @Test fun aKnownWordTypedInFullStaysAheadOfACarriedFollower() {
-        val strip = followersEngine().suggest("do", previousWord = "to", limit = 3)
+        val engine = followersEngine()
+        val strip = engine.suggest("do", previousWord = "to", limit = 3)
         assertEquals(listOf("do", "doing"), strip.take(2))
+
+        engine.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "doing",
+            )
+        val contextual = engine.suggest("do", previousWord = "to", limit = 3)
+        assertEquals("do", contextual.first())
+        assertTrue("doing" in contextual)
     }
 
     @Test fun aHiddenFollowerIsNotCarried() {
         val e = followersEngine()
         e.blacklist = setOf("dujon")
         assertFalse("dujon" in e.suggest("d", previousWord = "cholo", limit = 3))
+    }
+
+    @Test fun aShadowedApostropheRepairStaysFirstWhenContextPrefersTheTypedWord() {
+        val e = SuggestionEngine(
+            PackedTrie.of(listOf("thats" to 100_000, "that" to 10_000, "s" to 100)),
+            BengaliPhoneticIndex(emptyList()),
+            UserLexicon(null),
+        )
+        assertEquals("that's", e.elide("thats"))
+        e.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "thats",
+            )
+        assertEquals("that's", e.suggest("thats", previousWord = null, limit = 3).first())
+    }
+
+    @Test fun explicitScreenContextCanRerankTypedCandidatesBeyondVisibleLimit() {
+        val e = engine()
+        assertEquals("hello", e.suggest("he", previousWord = null, limit = 1).first())
+
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+            visibleText = "Please help me",
+        )
+        assertEquals("help", e.suggest("he", previousWord = null, limit = 1).first())
+    }
+
+    @Test fun explicitScreenContextKeepsComposedWordFirstForNativeCompletions() {
+        val e = SuggestionEngine(
+            Trie(),
+            BengaliPhoneticIndex(listOf("বাংলা" to 10_000)),
+            UserLexicon(null),
+        )
+
+        assertEquals("বা", e.suggest("বা", previousWord = null, limit = 2, completionLanguage = "bn").first())
+
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+            visibleText = "বাংলা",
+        )
+        // Space commits the composed text, so contextual ranking may only
+        // reorder completions after that fixed first candidate.
+        assertEquals("বা", e.suggest("বা", previousWord = null, limit = 2, completionLanguage = "bn").first())
+    }
+
+    @Test fun explicitScreenContextCanRerankNextWordPredictions() {
+        val lexicon = UserLexicon(null)
+        repeat(3) { lexicon.learnBigram("the", "hello") }
+        repeat(2) { lexicon.learnBigram("the", "world") }
+        val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
+
+        assertEquals("hello", e.suggest("", previousWord = "the", limit = 1).first())
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+            visibleText = "The world is waiting",
+        )
+        assertEquals("world", e.suggest("", previousWord = "the", limit = 1).first())
+    }
+
+    @Test fun explicitScreenContextCanRerankNextWordCandidatesBeyondTheOriginalPool() {
+        val lexicon = UserLexicon(null)
+        for (index in 1..10) {
+            repeat(if (index == 10) 1 else 4) {
+                lexicon.learnBigram("the", "candidate$index")
+            }
+        }
+        val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
+
+        assertEquals("candidate1", e.suggest("", previousWord = "the", limit = 1).first())
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+            visibleText = "candidate10",
+        )
+        assertEquals("candidate10", e.suggest("", previousWord = "the", limit = 1).first())
+    }
+
+    @Test fun freshContextKeepsTheRequestedNumberOfSentenceOpeners() {
+        val openers = (1..30).map { "bonjour$it" }
+        val e = engine().apply {
+            englishSources = false
+            primaryLanguageId = "fr"
+            sentenceOpeners = mapOf("fr" to openers)
+            keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor
+                .createSnapshot(openers.last())
+        }
+        val suggestions = e.suggest("", previousWord = WordContext.SENTENCE_START, limit = 30)
+        assertEquals(openers.toSet(), suggestions.toSet())
+        assertEquals(openers.last(), suggestions.first())
     }
 
     @Test fun nextWordsAreUnchangedByTheCarry() {
@@ -1545,6 +1648,12 @@ class SuggestionEngineTest {
             assertTrue("a completion still leads $s", s[0].startsWith("mist") && s[0] != "mist")
             assertEquals(listOf("mist", "most"), s.subList(1, 3))
         }
+        val baseline = e.suggest("mist", previousWord = null, limit = 20)
+        val fresh = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot("most")
+        e.keyboardContextSnapshot = fresh
+        assertEquals(baseline, e.suggest("mist", previousWord = null, limit = 20, useKeyboardContext = false))
+        e.keyboardContextSnapshot = fresh.copy(capturedAtNanos = fresh.capturedAtNanos - 31_000_000_000L)
+        assertEquals(baseline, e.suggest("mist", previousWord = null, limit = 20))
         // Two chips have no room for the three of them.
         assertTrue("most" !in e.suggest("mist", previousWord = null, limit = 2, phoneticSlots = 2))
         assertNull(e.shouldAutocorrect("mist"))

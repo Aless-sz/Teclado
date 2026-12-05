@@ -359,6 +359,7 @@ import com.wasimaster.wmkeyboard.core.settings.EmojiFontChoice
 import com.wasimaster.wmkeyboard.core.settings.EmojiInsertMode
 import com.wasimaster.wmkeyboard.core.accessibility.KeyboardPassthrough
 import com.wasimaster.wmkeyboard.core.accessibility.ScreenContextService
+import com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor
 import com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService
 import com.wasimaster.wmkeyboard.core.settings.HardwareKeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.KeySoundStyle
@@ -1314,6 +1315,81 @@ open class WMKeyboardService : InputMethodService() {
 
     private lateinit var settingsRepository: SettingsRepository
     private var suggestionEngine: SuggestionEngine? = null
+
+    /** The screen context captured by the user's explicit Ask AI action. */
+    private var keyboardContextExpiryJob: Job? = null
+    /** Invalidates screen reads that finish after their originating editor session. */
+    private var keyboardInputSessionGeneration = 0L
+    /**
+     * Invalidates prediction reuse when context is cleared during an in-flight
+     * screen read, including a brief transition into a protected mode.
+     */
+    private var keyboardContextInvalidationGeneration = 0L
+    /** Only the newest explicit Ask AI action may open its sheet. */
+    private var askAiRequestGeneration = 0L
+
+    private fun clearKeyboardContext(refreshStrip: Boolean = false) {
+        // A pending Ask AI screen read must not repopulate context after any
+        // privacy/session invalidation, even if the user later leaves that mode.
+        keyboardContextInvalidationGeneration++
+        val hadContext = suggestionEngine?.keyboardContextSnapshot != null
+        val hadPendingWork = suggestionJob?.isActive == true || resolutionJob?.isActive == true
+        keyboardContextExpiryJob?.cancel()
+        keyboardContextExpiryJob = null
+        suggestionJob?.cancel()
+        resolutionJob?.cancel()
+        pendingResolution = null
+        commitResolution = null
+        suggestionEngine?.keyboardContextSnapshot = null
+        // Rebuild the strip whenever clearing context or cancelling in-flight
+        // work could leave the last published candidates on screen.
+        if ((hadContext || hadPendingWork || refreshStrip) && currentInputStarted && windowOnScreen) {
+            refreshSuggestions()
+        }
+    }
+
+    private fun keyboardContextAllowedAtRequest(): Boolean {
+        val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
+        val state = _uiState.value
+        return currentInputConnection != null &&
+            !state.secureField &&
+            !isSecretField(info) &&
+            !state.incognitoOn &&
+            !state.settings.incognito &&
+            !fieldWantsIncognito(state.settings, info)
+    }
+
+    private fun keyboardContextAllowed(screen: ScreenContextService.Screen): Boolean =
+        screen.packageName.isNotBlank() &&
+            screen.packageName == currentInputEditorInfo?.packageName &&
+            keyboardContextAllowedAtRequest()
+
+    private fun rememberKeyboardContext(screen: ScreenContextService.Screen?) {
+        val engine = suggestionEngine
+        if (screen == null || screen.text.isBlank() || !keyboardContextAllowed(screen) || engine == null) {
+            clearKeyboardContext(refreshStrip = true)
+            return
+        }
+        clearKeyboardContext()
+        val snapshot = KeyboardContextPredictor.createSnapshot(
+            visibleText = screen.text,
+            appPackage = screen.packageName,
+        )
+        engine.keyboardContextSnapshot = snapshot
+        refreshSuggestions()
+        keyboardContextExpiryJob = serviceScope.launch {
+            delay(KeyboardContextPredictor.MAX_AGE_MILLIS)
+            if (engine.keyboardContextSnapshot === snapshot) {
+                suggestionJob?.cancel()
+                resolutionJob?.cancel()
+                pendingResolution = null
+                commitResolution = null
+                engine.keyboardContextSnapshot = null
+                // Expiry revokes both future use and the strip already shown.
+                if (currentInputStarted && windowOnScreen) refreshSuggestions()
+            }
+        }
+    }
     private var emojiSearch: EmojiSearch? = null
     private var emojiSuggester: EmojiSuggester? = null
 
@@ -5972,6 +6048,17 @@ open class WMKeyboardService : InputMethodService() {
                 suggestionEngine?.contactCapitalsEnabled = !it
             }
         }
+        // Keyboard's contextual snapshot is private-field data too: drop it immediately when
+        // either the editor or the keyboard enters a protected mode.
+        serviceScope.launch {
+            _uiState.map { state ->
+                val info = currentInputEditorInfo
+                state.secureField || state.incognitoOn || state.settings.incognito ||
+                    (info != null && fieldWantsIncognito(state.settings, info))
+            }
+                .distinctUntilChanged()
+                .collect { protected -> if (protected) clearKeyboardContext() }
+        }
         watchNoteLineChip()
         // The toolbar's status icons follow their settings (#1453).
         serviceScope.launch {
@@ -10516,14 +10603,49 @@ open class WMKeyboardService : InputMethodService() {
      * for as long as the page took to answer.
      */
     private fun askAiAboutScreen() {
+        val requestGeneration = ++askAiRequestGeneration
         val service = ScreenContextService.current
-        if (service == null) {
+        val state = _uiState.value
+        val hasEditor = currentInputStarted
+        // Capture prediction eligibility before the asynchronous read. Ask AI's
+        // explicit attachment remains independent, but a read started from a
+        // secret or app-private editor must never seed prediction context.
+        val predictionEligibleAtRequest = hasEditor && keyboardContextAllowedAtRequest()
+        if (service == null || state.settings.incognito || state.incognitoOn) {
+            clearKeyboardContext(refreshStrip = true)
             openAskAiSheet(null)
             return
         }
+        val inputSession = keyboardInputSessionGeneration
+        val contextGeneration = keyboardContextInvalidationGeneration
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            openAskAiSheet(screen)
+            if (requestGeneration != askAiRequestGeneration) return@launch
+
+            // A field may restart while the explicit read is in flight. That
+            // invalidates prediction context, not the user's Ask AI action:
+            // still open the sheet, but do not attach text from the old session.
+            val sessionIsCurrent = inputSession == keyboardInputSessionGeneration
+            val current = _uiState.value
+            val attachment = screen?.takeIf {
+                sessionIsCurrent && !current.settings.incognito && !current.incognitoOn
+            }
+            // Prediction context has stricter editor/package/secret-field
+            // checks in rememberKeyboardContext; Ask AI keeps its own explicit
+            // attachment path and only applies the incognito/session gates above.
+            if (hasEditor && sessionIsCurrent) {
+                val predictionStillEligible = predictionEligibleAtRequest &&
+                    contextGeneration == keyboardContextInvalidationGeneration &&
+                    keyboardContextAllowedAtRequest()
+                if (predictionStillEligible) {
+                    rememberKeyboardContext(attachment)
+                } else {
+                    // Do not let a protected-mode transition during the read
+                    // become eligible again merely because the mode was exited.
+                    clearKeyboardContext(refreshStrip = true)
+                }
+            }
+            openAskAiSheet(attachment)
         }
     }
 
@@ -11033,7 +11155,18 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        keyboardInputSessionGeneration++
         inputStarts++
+        // Context belongs to one explicit screen-read session, never the next field.
+        val capturedPackage = suggestionEngine?.keyboardContextSnapshot?.appPackage
+        if (
+            !restarting ||
+            isSecretField(attribute) ||
+            capturedPackage != attribute?.packageName ||
+            attribute?.let { fieldWantsIncognito(_uiState.value.settings, it) } == true
+        ) {
+            clearKeyboardContext()
+        }
         // Another app came up under a translation of the last one's screen (#1592).
         screenTranslationApp?.let { if (it != attribute?.packageName) closeScreenTranslation() }
         // A held app hide (Messenger's edit box replacing its composer): the
@@ -13182,6 +13315,8 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        keyboardInputSessionGeneration++
+        clearKeyboardContext()
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
         // has let go of them; the computer's keyboard box goes with it.
@@ -25239,6 +25374,7 @@ open class WMKeyboardService : InputMethodService() {
             limit = AMBIGUOUS_READING_POOL,
             touch = composingTouchFrame(),
             keys = keys,
+            useKeyboardContext = false,
         )
         return AmbiguousReading.pick(ranked, buffer, keys, corrects)
     }
@@ -35670,6 +35806,9 @@ open class WMKeyboardService : InputMethodService() {
                     completing != null || isVietnameseTransliterator(state) -> state.composer.composeBuffer(typed)
                     else -> spelled
                 }
+                var neuralReadingsForBias: List<String>? = null
+                val useKeyboardContext = !state.layouts.ambiguousKeys &&
+                    (typed.isEmpty() || !state.settings.correction.spaceTakesTop)
                 val deepAll = trace(ImeTrace.SUGGEST) {
                     engine.suggest(
                         composing = asked,
@@ -35686,11 +35825,15 @@ open class WMKeyboardService : InputMethodService() {
                         previousWord3 = previousWord3,
                         phoneticSlots = state.settings.suggestionStrip.slotCount,
                         completionLanguage = completing,
+                        // Context may reorder tappable suggestions, never the
+                        // automatic reading committed by shared-key layouts.
+                        useKeyboardContext = useKeyboardContext,
                     )
                 }.let { walked ->
                     val (lang, ask) = neural ?: return@let walked
                     val waited = SystemClock.uptimeMillis() - started
                     val readings = indicXlit?.await(ask, NEURAL_BUDGET_MS - waited).orEmpty()
+                    neuralReadingsForBias = readings
                     // Too slow for this pass: the answer is cached when it
                     // comes, and the strip is drawn again for it if the word
                     // is still the one being typed.
@@ -35861,7 +36004,41 @@ open class WMKeyboardService : InputMethodService() {
                     typed.isNotEmpty() &&
                     !state.composer.isTransliterating
                 ) {
-                    rankedNextLetters(typed, deepAll).ifEmpty { engine.nextLetterWeights(typed) }
+                    // Screen context may reorder the visible strip, but it must
+                    // never change the key selected by a neighboring tap.
+                    val decodingWords = if (useKeyboardContext && engine.keyboardContextSnapshot != null) {
+                        val contextFree = engine.suggest(
+                            composing = asked,
+                            previousWord = previousWord,
+                            phoneticLanguage = state.composer.phoneticLanguage,
+                            limit = askDeep,
+                            touch = touchFrame.takeIf { completing == null && asked == typed },
+                            previousWord2 = previousWord2,
+                            recentWords = recentSnapshot,
+                            allowRerank = true,
+                            keys = keyFrame.takeIf { completing == null && asked == typed },
+                            previousWord3 = previousWord3,
+                            phoneticSlots = state.settings.suggestionStrip.slotCount,
+                            completionLanguage = completing,
+                            useKeyboardContext = false,
+                        )
+                        val neuralLanguage = neural?.first
+                        val independentReadings = neuralReadingsForBias
+                        if (neuralLanguage != null && independentReadings != null) {
+                            engine.withNeuralReadings(
+                                neuralLanguage,
+                                contextFree,
+                                independentReadings,
+                                spelled,
+                                lead = neuralLeads(state, neuralLanguage),
+                            )
+                        } else {
+                            contextFree
+                        }
+                    } else {
+                        deepAll
+                    }
+                    rankedNextLetters(typed, decodingWords).ifEmpty { engine.nextLetterWeights(typed) }
                 } else {
                     emptyMap()
                 }
