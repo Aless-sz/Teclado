@@ -11158,7 +11158,12 @@ open class WMKeyboardService : InputMethodService() {
         inputStarts++
         // Context belongs to one explicit screen-read session, never the next field.
         val capturedPackage = suggestionEngine?.keyboardContextSnapshot?.appPackage
-        if (!restarting || isSecretField(attribute) || capturedPackage != attribute?.packageName) {
+        if (
+            !restarting ||
+            isSecretField(attribute) ||
+            capturedPackage != attribute?.packageName ||
+            attribute?.let { fieldWantsIncognito(_uiState.value.settings, it) } == true
+        ) {
             clearKeyboardContext()
         }
         // Another app came up under a translation of the last one's screen (#1592).
