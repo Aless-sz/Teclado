@@ -32,12 +32,13 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - [x] El reordenamiento contextual conserva los chips fijos de las tiras fonéticas y la primera sugerencia que confirma la barra espaciadora.
 - [x] El reordenamiento contextual del flujo de escritura normal se ejecuta antes de las protecciones de palabras conocidas y posiciones de corrección.
 - [x] Las lecturas asíncronas de Ask AI quedan ligadas a la generación de la sesión de entrada; se descartan resultados de campos anteriores y lecturas superadas por otra solicitud.
-- [ ] Falta ejecutar compilación, pruebas unitarias y una nueva revisión de CodeRabbit sobre el último commit.
+- [x] La revisión más reciente de CodeRabbit detectó que el reordenamiento contextual podía mover una completion nativa por delante del texto compuesto que confirma la barra espaciadora; se fijó la primera posición y se añadió una prueba de regresión para Bengali.
+- [ ] Falta ejecutar compilación, pruebas unitarias y solicitar una nueva revisión de CodeRabbit después de la corrección de completions nativas.
 
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
 - Título del PR actualizado a Keyboard.
-- CodeRabbit: revisión anterior detectó cinco hallazgos; las correcciones se publicaron en `data-context-ai`. Nueva revisión solicitada para el head actual; respuesta pendiente.
+- CodeRabbit: revisión anterior detectó cinco hallazgos; las correcciones se publicaron en `data-context-ai`. La revisión del head `be21159` encontró un hallazgo menor en completions nativas; corregido en commits posteriores. Nueva revisión del head corregido pendiente.
 - Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. No hay ejecuciones de GitHub Actions asociadas al último head consultado; CI sigue sin verificar.
 - El repositorio tiene `.github/workflows/ci.yml`, pero no se encontró una ejecución asociada al head consultado. CI/compilación Android y suite completa de pruebas: pendientes de verificar; no se registran como exitosas.
 
