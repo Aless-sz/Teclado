@@ -96,3 +96,16 @@ Commits de esta ronda:
 - [x] La limpieza del contexto ahora detecta si canceló trabajo de sugerencias/resolución pendiente y reconstruye la tira aunque antes no existiera un snapshot contextual.
 - [ ] Las pruebas y CI continúan pendientes de ejecución en un entorno Android configurado.
 - ae0f250471452413ff84768c321456197bbaa917 — reconstrucción de sugerencias después de cancelar trabajo pendiente.
+
+## Corrección de privacidad adicional (2026-12-05)
+
+- [x] La elegibilidad para reutilizar el texto leído se captura antes de iniciar la lectura asíncrona de Ask AI; un campo secreto o configurado como privado no puede empezar una captura predictiva elegible.
+- [x] Cada limpieza de contexto invalida las lecturas predictivas pendientes. Si el teclado entra en un modo protegido durante la lectura, salir de ese modo antes de que la lectura termine no vuelve elegible esa solicitud.
+- [x] El observador de privacidad también incluye la regla de incógnito específica de la aplicación activa.
+- [x] La ruta de adjunto explícito de Ask AI permanece separada: los controles adicionales solo gobiernan la reutilización del texto en sugerencias.
+- [ ] Las pruebas Kotlin/Android y la compilación APK siguen pendientes de ejecución; no se marcan como aprobadas hasta que CI publique resultados.
+- [ ] Falta una nueva revisión de CodeRabbit sobre el head actualizado.
+
+Commit:
+- 4fff0519a33df8f1731ede793d6db1a768e665d9 — invalida el contexto predictivo de lecturas Ask AI que cruzan modos protegidos.
+
