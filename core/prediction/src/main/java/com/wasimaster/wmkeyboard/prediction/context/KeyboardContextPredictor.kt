@@ -59,6 +59,10 @@ object KeyboardContextPredictor {
      * existing language model. It does not replace the base prediction engine.
      * Expired snapshots are ignored, preserving the engine's original order.
      */
+    fun isFresh(context: ContextSnapshot, nowNanos: Long = System.nanoTime()): Boolean =
+        nowNanos >= context.capturedAtNanos &&
+            nowNanos - context.capturedAtNanos <= MAX_AGE_NANOS
+
     fun rank(
         candidates: List<String>,
         context: ContextSnapshot,
@@ -66,9 +70,7 @@ object KeyboardContextPredictor {
         nowNanos: Long = System.nanoTime(),
     ): List<RankedSuggestion> {
         if (candidates.isEmpty()) return emptyList()
-        if (nowNanos < context.capturedAtNanos ||
-            nowNanos - context.capturedAtNanos > MAX_AGE_NANOS
-        ) {
+        if (!isFresh(context, nowNanos)) {
             return candidates.mapIndexed { index, word ->
                 RankedSuggestion(word, -index * 0.0001)
             }
