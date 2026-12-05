@@ -53,6 +53,12 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. Para el head consultado `8dcfa5f`, GitHub Actions no registraba ejecuciones ni estados de CI; los commits posteriores también requieren una nueva consulta. CI sigue sin verificar.
 - El repositorio tiene `.github/workflows/ci.yml`, pero no se encontró una ejecución asociada al head consultado. CI/compilación Android y suite completa de pruebas: pendientes de verificar; no se registran como exitosas.
 
+## Verificación de `cb931e8a` (5 de diciembre de 2026)
+
+- El commit incorpora `main` en `data-context-ai`. En el código se verificaron el orden de limpieza de secretos, el tamaño del pool para límites superiores a 24, la promoción de palabras conocidas condicionada a contexto vigente y la actualización de la tira tras una lectura fallida o sin servicio.
+- Se compilaron el predictor y su clase de pruebas directamente con Kotlin/JVM. JUnit ejecutó las ocho pruebas de `KeyboardContextPredictorTest` y pasaron las ocho, incluida la que comprueba que no queda parte del secreto en el texto visible ni en la conversación reciente.
+- Las pruebas de integración de `SuggestionEngine`, el comportamiento del servicio Android y la compilación de la APK requieren validación adicional. GitHub Actions mostraba cero ejecuciones del flujo CI al revisar este commit. Los cuatro hilos de CodeRabbit seguían abiertos.
+
 ## Próximos pasos
 1. Obtener el resultado final de CodeRabbit y revisar cada hallazgo.
 2. Renombrar la rama de trabajo heredada `data-context-ai` cuando pueda actualizarse el destino del PR sin perder su historial ni revisión.
