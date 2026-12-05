@@ -408,14 +408,16 @@ class SuggestionEngine(
     var keyboardContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
 
     /** Applies Keyboard's lightweight context ranking without changing candidate membership. */
-    private fun hasFreshKeyboardContext(): Boolean =
-        keyboardContextSnapshot?.let(KeyboardContextPredictor::isFresh) == true
+    private fun hasFreshKeyboardContext(enabled: Boolean = true): Boolean =
+        enabled && keyboardContextSnapshot?.let(KeyboardContextPredictor::isFresh) == true
 
     private fun applyKeyboardContext(
         words: List<String>,
         preservePrefix: Int = 0,
         preserveAt: Int? = null,
+        enabled: Boolean = true,
     ): List<String> {
+        if (!enabled) return words
         val snapshot = keyboardContextSnapshot?.takeIf(KeyboardContextPredictor::isFresh) ?: return words
         val prefix = words.take(preservePrefix.coerceIn(0, words.size))
         val at = preserveAt?.takeIf { it >= prefix.size && it < words.size }
@@ -4820,10 +4822,12 @@ class SuggestionEngine(
         phoneticSlots: Int = DEFAULT_PHONETIC_SLOTS,
         completionLanguage: String? = null,
         spellSuggestions: Boolean = allowRerank,
+        useKeyboardContext: Boolean = true,
     ): List<String> {
         if (composing.isEmpty()) {
             return applyKeyboardContext(
                 nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3),
+                enabled = useKeyboardContext,
             ).take(limit)
         }
         if (completionLanguage != null) {
@@ -4833,6 +4837,7 @@ class SuggestionEngine(
                     if (hasFreshKeyboardContext()) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
                 ),
                 preservePrefix = 1,
+                enabled = useKeyboardContext,
             ).take(limit)
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
@@ -4849,12 +4854,14 @@ class SuggestionEngine(
                         backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
                     ),
                     preservePrefix = if (latinForm(composing) == backend.scheme.transliterate(composing)) 1 else 2,
+                    enabled = useKeyboardContext,
                 ).take(limit)
             }
             if (!phoneticMixing) {
                 return applyKeyboardContext(
                     nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2),
                     preservePrefix = 1,
+                    enabled = useKeyboardContext,
                 ).take(limit)
             }
             val strip = phoneticStrip(
@@ -4864,6 +4871,7 @@ class SuggestionEngine(
                 strip,
                 preservePrefix = 1,
                 preserveAt = (phoneticSlots - 1).takeIf { it > 0 && it < strip.size },
+                enabled = useKeyboardContext,
             ).take(limit)
         }
 
@@ -5163,7 +5171,11 @@ class SuggestionEngine(
         val typedWord = accented?.first?.lowercase() ?: lower
         // Context may rank candidates, but the existing slip/completion guards
         // must run after it so a known typed word cannot be displaced.
-        val contextRanked = applyKeyboardContext(reordered ?: ranked, preservePrefix = if (known) 1 else 0)
+        val contextRanked = applyKeyboardContext(
+            reordered ?: ranked,
+            preservePrefix = if (known) 1 else 0,
+            enabled = useKeyboardContext,
+        )
         val slipped = slipKeepsItsPlace(
             contextRanked, sorted.map { it.first }, typedWord, slips, minOf(limit, phoneticSlots),
         )
@@ -5181,7 +5193,7 @@ class SuggestionEngine(
                 .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
                 .distinct()
                 .toList()
-            return applyKeyboardContext(expanded, preservePrefix = 1).take(limit)
+            return applyKeyboardContext(expanded, preservePrefix = 1, enabled = useKeyboardContext).take(limit)
         }
         val latin = order
             .take(limit)
@@ -5195,6 +5207,7 @@ class SuggestionEngine(
         return applyKeyboardContext(
             withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots),
             preservePrefix = 1,
+            enabled = useKeyboardContext,
         )
     }
 
