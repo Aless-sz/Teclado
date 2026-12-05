@@ -409,7 +409,7 @@ class SuggestionEngine(
 
     /** Applies Keyboard's lightweight context ranking without changing candidate membership. */
     private fun hasFreshKeyboardContext(enabled: Boolean = true): Boolean =
-        enabled && keyboardContextSnapshot?.let(KeyboardContextPredictor::isFresh) == true
+        enabled && keyboardContextSnapshot?.let { KeyboardContextPredictor.isFresh(it) } == true
 
     private fun applyKeyboardContext(
         words: List<String>,
@@ -418,7 +418,7 @@ class SuggestionEngine(
         enabled: Boolean = true,
     ): List<String> {
         if (!enabled) return words
-        val snapshot = keyboardContextSnapshot?.takeIf(KeyboardContextPredictor::isFresh) ?: return words
+        val snapshot = keyboardContextSnapshot?.takeIf { KeyboardContextPredictor.isFresh(it) } ?: return words
         val prefix = words.take(preservePrefix.coerceIn(0, words.size))
         val at = preserveAt?.takeIf { it >= prefix.size && it < words.size }
         val pinnedAt = at?.let { words[it] }
@@ -5142,7 +5142,7 @@ class SuggestionEngine(
             .map { it.first }
             .filterNot(::suppressed)
             .let { candidates ->
-                if (hasFreshKeyboardContext()) candidates.toList()
+                if (hasFreshKeyboardContext(useKeyboardContext)) candidates.toList()
                 else candidates.take(maxOf(limit, RERANK_POOL)).toList()
             }
         // The likeliest word the letters typed so far simply begin, for
