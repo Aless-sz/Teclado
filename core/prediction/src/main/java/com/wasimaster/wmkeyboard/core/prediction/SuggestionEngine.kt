@@ -5175,8 +5175,17 @@ class SuggestionEngine(
         val typedWord = accented?.first?.lowercase() ?: lower
         // Context may rank candidates, but the existing slip/completion guards
         // must run after it so a known typed word cannot be displaced.
+        val contextBase = reordered ?: ranked
+        // A fully typed, known word is the commit target; keep it ahead of
+        // carried followers before contextual ranking starts.
+        val protectedBase = if (known) {
+            listOfNotNull(contextBase.firstOrNull { it.equals(typedWord, ignoreCase = true) }) +
+                contextBase.filterNot { it.equals(typedWord, ignoreCase = true) }
+        } else {
+            contextBase
+        }
         val contextRanked = applyKeyboardContext(
-            reordered ?: ranked,
+            protectedBase,
             preservePrefix = if (known) 1 else 0,
             enabled = useKeyboardContext,
         )
