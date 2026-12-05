@@ -408,11 +408,25 @@ class SuggestionEngine(
     var keyboardContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
 
     /** Applies Keyboard's lightweight context ranking without changing candidate membership. */
-    private fun applyKeyboardContext(words: List<String>, preservePrefix: Int = 0): List<String> {
-        val snapshot = keyboardContextSnapshot ?: return words
-        val pinned = words.take(preservePrefix.coerceIn(0, words.size))
-        val candidates = words.drop(pinned.size)
-        return pinned + KeyboardContextPredictor.rank(candidates, snapshot, Locale.ROOT).map { it.word }
+    private fun hasFreshKeyboardContext(): Boolean =
+        keyboardContextSnapshot?.let(KeyboardContextPredictor::isFresh) == true
+
+    private fun applyKeyboardContext(
+        words: List<String>,
+        preservePrefix: Int = 0,
+        preserveAt: Int? = null,
+    ): List<String> {
+        val snapshot = keyboardContextSnapshot?.takeIf(KeyboardContextPredictor::isFresh) ?: return words
+        val prefix = words.take(preservePrefix.coerceIn(0, words.size))
+        val at = preserveAt?.takeIf { it >= prefix.size && it < words.size }
+        val pinnedAt = at?.let { words[it] }
+        val candidates = words.drop(prefix.size).filterIndexed { index, _ ->
+            pinnedAt == null || index + prefix.size != at
+        }
+        val ranked = KeyboardContextPredictor.rank(candidates, snapshot, Locale.ROOT).map { it.word }
+        if (pinnedAt == null || at == null) return prefix + ranked
+        val insertion = (at - prefix.size).coerceIn(0, ranked.size)
+        return prefix + ranked.take(insertion) + pinnedAt + ranked.drop(insertion)
     }
 
     /**
@@ -4814,7 +4828,10 @@ class SuggestionEngine(
         }
         if (completionLanguage != null) {
             return applyKeyboardContext(
-                nativeCompletions(completionLanguage, composing, previousWord, maxOf(limit, RERANK_POOL)),
+                nativeCompletions(
+                    completionLanguage, composing, previousWord,
+                    if (hasFreshKeyboardContext()) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
+                ),
                 preservePrefix = 1,
             ).take(limit)
         }
@@ -4840,11 +4857,13 @@ class SuggestionEngine(
                     preservePrefix = 1,
                 ).take(limit)
             }
+            val strip = phoneticStrip(
+                backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
+            )
             return applyKeyboardContext(
-                phoneticStrip(
-                    backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
-                ),
+                strip,
                 preservePrefix = 1,
+                preserveAt = (phoneticSlots - 1).takeIf { it > 0 && it < strip.size },
             ).take(limit)
         }
 
@@ -5110,8 +5129,10 @@ class SuggestionEngine(
             .asSequence()
             .map { it.first }
             .filterNot(::suppressed)
-            .take(maxOf(limit, RERANK_POOL))
-            .toList()
+            .let { candidates ->
+                if (hasFreshKeyboardContext()) candidates.toList()
+                else candidates.take(maxOf(limit, RERANK_POOL)).toList()
+            }
         // The likeliest word the letters typed so far simply begin, for
         // [completionStaysShown]: read off the walk, so a completion that
         // also puts an accent back counts, and a carried follower does too.
@@ -5142,7 +5163,7 @@ class SuggestionEngine(
         val typedWord = accented?.first?.lowercase() ?: lower
         // Context may rank candidates, but the existing slip/completion guards
         // must run after it so a known typed word cannot be displaced.
-        val contextRanked = applyKeyboardContext(reordered ?: ranked)
+        val contextRanked = applyKeyboardContext(reordered ?: ranked, preservePrefix = if (known) 1 else 0)
         val slipped = slipKeepsItsPlace(
             contextRanked, sorted.map { it.first }, typedWord, slips, minOf(limit, phoneticSlots),
         )
