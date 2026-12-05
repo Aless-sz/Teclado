@@ -279,8 +279,17 @@ class SuggestionEngineTest {
     }
 
     @Test fun aKnownWordTypedInFullStaysAheadOfACarriedFollower() {
-        val strip = followersEngine().suggest("do", previousWord = "to", limit = 3)
+        val engine = followersEngine()
+        val strip = engine.suggest("do", previousWord = "to", limit = 3)
         assertEquals(listOf("do", "doing"), strip.take(2))
+
+        engine.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "doing",
+            )
+        val contextual = engine.suggest("do", previousWord = "to", limit = 3)
+        assertEquals("do", contextual.first())
+        assertTrue("doing" in contextual)
     }
 
     @Test fun aHiddenFollowerIsNotCarried() {
