@@ -1324,10 +1324,14 @@ open class WMKeyboardService : InputMethodService() {
     private var keyboardContextRequestGeneration = 0L
 
     private fun clearKeyboardContext() {
+        val hadContext = suggestionEngine?.keyboardContextSnapshot != null
         keyboardContextRequestGeneration++
         keyboardContextExpiryJob?.cancel()
         keyboardContextExpiryJob = null
         suggestionEngine?.keyboardContextSnapshot = null
+        // Rebuild the strip without context so an already displayed ranking
+        // cannot outlive the snapshot that authorized it.
+        if (hadContext && currentInputStarted && windowOnScreen) refreshSuggestions()
     }
 
     private fun keyboardContextAllowedAtRequest(): Boolean {
@@ -1354,10 +1358,13 @@ open class WMKeyboardService : InputMethodService() {
             appPackage = screen.packageName,
         )
         engine.keyboardContextSnapshot = snapshot
+        refreshSuggestions()
         keyboardContextExpiryJob = serviceScope.launch {
             delay(KeyboardContextPredictor.MAX_AGE_MILLIS)
             if (engine.keyboardContextSnapshot === snapshot) {
                 engine.keyboardContextSnapshot = null
+                // Expiry revokes both future use and the strip already shown.
+                if (currentInputStarted && windowOnScreen) refreshSuggestions()
             }
         }
     }
