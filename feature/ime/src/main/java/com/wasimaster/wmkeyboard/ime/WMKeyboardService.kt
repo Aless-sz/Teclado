@@ -1330,17 +1330,20 @@ open class WMKeyboardService : InputMethodService() {
         suggestionEngine?.keyboardContextSnapshot = null
     }
 
-    private fun keyboardContextAllowed(screen: ScreenContextService.Screen): Boolean {
+    private fun keyboardContextAllowedAtRequest(): Boolean {
         val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
         val state = _uiState.value
-        // Never let a screen read from one app influence suggestions in another.
-        if (screen.packageName.isBlank() || screen.packageName != info.packageName) return false
         return currentInputConnection != null &&
             !isSecretField(info) &&
             !state.incognitoOn &&
             !state.settings.incognito &&
             !fieldWantsIncognito(state.settings, info)
     }
+
+    private fun keyboardContextAllowed(screen: ScreenContextService.Screen): Boolean =
+        screen.packageName.isNotBlank() &&
+            screen.packageName == currentInputEditorInfo?.packageName &&
+            keyboardContextAllowedAtRequest()
 
     private fun rememberKeyboardContext(screen: ScreenContextService.Screen?) {
         clearKeyboardContext()
@@ -10576,6 +10579,9 @@ open class WMKeyboardService : InputMethodService() {
         val inputSession = keyboardInputSessionGeneration
         val requestGeneration = ++keyboardContextRequestGeneration
         val editorPackage = currentInputEditorInfo?.packageName
+        // Eligibility is captured when the read starts; leaving Incognito
+        // before its asynchronous completion must not authorize that read.
+        val predictionEligibleAtStart = keyboardContextAllowedAtRequest()
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
             // A late read must not publish into a different editor, and an older
@@ -10586,7 +10592,7 @@ open class WMKeyboardService : InputMethodService() {
             ) {
                 // Keyboard may use this screen only when the focused editor is eligible.
                 // Ask AI's existing attachment flow remains independent.
-                rememberKeyboardContext(screen)
+                if (predictionEligibleAtStart) rememberKeyboardContext(screen)
             }
             // Keep the existing, user-triggered Ask AI attachment path independent
             // from whether this result is still eligible for keyboard predictions.
