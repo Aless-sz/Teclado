@@ -1328,6 +1328,10 @@ open class WMKeyboardService : InputMethodService() {
         keyboardContextRequestGeneration++
         keyboardContextExpiryJob?.cancel()
         keyboardContextExpiryJob = null
+        suggestionJob?.cancel()
+        resolutionJob?.cancel()
+        pendingResolution = null
+        commitResolution = null
         suggestionEngine?.keyboardContextSnapshot = null
         // Rebuild the strip without context so an already displayed ranking
         // cannot outlive the snapshot that authorized it.
