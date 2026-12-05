@@ -25320,6 +25320,7 @@ open class WMKeyboardService : InputMethodService() {
             limit = AMBIGUOUS_READING_POOL,
             touch = composingTouchFrame(),
             keys = keys,
+            useKeyboardContext = false,
         )
         return AmbiguousReading.pick(ranked, buffer, keys, corrects)
     }
@@ -35767,6 +35768,9 @@ open class WMKeyboardService : InputMethodService() {
                         previousWord3 = previousWord3,
                         phoneticSlots = state.settings.suggestionStrip.slotCount,
                         completionLanguage = completing,
+                        // Context may reorder tappable suggestions, never the
+                        // automatic reading committed by shared-key layouts.
+                        useKeyboardContext = !state.layouts.ambiguousKeys,
                     )
                 }.let { walked ->
                     val (lang, ask) = neural ?: return@let walked
