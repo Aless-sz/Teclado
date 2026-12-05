@@ -10591,28 +10591,29 @@ open class WMKeyboardService : InputMethodService() {
         val service = ScreenContextService.current
         val state = _uiState.value
         val hasEditor = currentInputStarted
-        if (service == null || state.settings.incognito || state.incognitoOn ||
-            (hasEditor && !keyboardContextAllowedAtRequest())
-        ) {
+        if (service == null || state.settings.incognito || state.incognitoOn) {
             clearKeyboardContext(refreshStrip = true)
             openAskAiSheet(null)
             return
         }
         val inputSession = keyboardInputSessionGeneration
         val requestGeneration = ++keyboardContextRequestGeneration
-        val editorPackage = currentInputEditorInfo?.packageName
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            if (inputSession != keyboardInputSessionGeneration ||
-                requestGeneration != keyboardContextRequestGeneration ||
-                editorPackage != currentInputEditorInfo?.packageName
-            ) return@launch
+            if (requestGeneration != keyboardContextRequestGeneration) return@launch
 
+            // A field may restart while the explicit read is in flight. That
+            // invalidates prediction context, not the user's Ask AI action:
+            // still open the sheet, but do not attach text from the old session.
+            val sessionIsCurrent = inputSession == keyboardInputSessionGeneration
             val current = _uiState.value
             val attachment = screen?.takeIf {
-                !current.settings.incognito && !current.incognitoOn && (!hasEditor || keyboardContextAllowed(it))
+                sessionIsCurrent && !current.settings.incognito && !current.incognitoOn
             }
-            if (hasEditor) rememberKeyboardContext(attachment)
+            // Prediction context has stricter editor/package/secret-field
+            // checks in rememberKeyboardContext; Ask AI keeps its own explicit
+            // attachment path and only applies the incognito/session gates above.
+            if (hasEditor && sessionIsCurrent) rememberKeyboardContext(attachment)
             openAskAiSheet(attachment)
         }
     }
@@ -35769,6 +35770,9 @@ open class WMKeyboardService : InputMethodService() {
                     completing != null || isVietnameseTransliterator(state) -> state.composer.composeBuffer(typed)
                     else -> spelled
                 }
+                var neuralReadingsForBias: List<String>? = null
+                val useKeyboardContext = !state.layouts.ambiguousKeys &&
+                    (typed.isEmpty() || !state.settings.correction.spaceTakesTop)
                 val deepAll = trace(ImeTrace.SUGGEST) {
                     engine.suggest(
                         composing = asked,
@@ -35787,13 +35791,13 @@ open class WMKeyboardService : InputMethodService() {
                         completionLanguage = completing,
                         // Context may reorder tappable suggestions, never the
                         // automatic reading committed by shared-key layouts.
-                        useKeyboardContext = !state.layouts.ambiguousKeys &&
-                            (typed.isEmpty() || !state.settings.correction.spaceTakesTop),
+                        useKeyboardContext = useKeyboardContext,
                     )
                 }.let { walked ->
                     val (lang, ask) = neural ?: return@let walked
                     val waited = SystemClock.uptimeMillis() - started
                     val readings = indicXlit?.await(ask, NEURAL_BUDGET_MS - waited).orEmpty()
+                    neuralReadingsForBias = readings
                     // Too slow for this pass: the answer is cached when it
                     // comes, and the strip is drawn again for it if the word
                     // is still the one being typed.
@@ -35964,7 +35968,41 @@ open class WMKeyboardService : InputMethodService() {
                     typed.isNotEmpty() &&
                     !state.composer.isTransliterating
                 ) {
-                    rankedNextLetters(typed, deepAll).ifEmpty { engine.nextLetterWeights(typed) }
+                    // Screen context may reorder the visible strip, but it must
+                    // never change the key selected by a neighboring tap.
+                    val decodingWords = if (useKeyboardContext && engine.keyboardContextSnapshot != null) {
+                        val contextFree = engine.suggest(
+                            composing = asked,
+                            previousWord = previousWord,
+                            phoneticLanguage = state.composer.phoneticLanguage,
+                            limit = askDeep,
+                            touch = touchFrame.takeIf { completing == null && asked == typed },
+                            previousWord2 = previousWord2,
+                            recentWords = recentSnapshot,
+                            allowRerank = true,
+                            keys = keyFrame.takeIf { completing == null && asked == typed },
+                            previousWord3 = previousWord3,
+                            phoneticSlots = state.settings.suggestionStrip.slotCount,
+                            completionLanguage = completing,
+                            useKeyboardContext = false,
+                        )
+                        val neuralLanguage = neural?.first
+                        val independentReadings = neuralReadingsForBias
+                        if (neuralLanguage != null && independentReadings != null) {
+                            engine.withNeuralReadings(
+                                neuralLanguage,
+                                contextFree,
+                                independentReadings,
+                                spelled,
+                                lead = neuralLeads(state, neuralLanguage),
+                            )
+                        } else {
+                            contextFree
+                        }
+                    } else {
+                        deepAll
+                    }
+                    rankedNextLetters(typed, decodingWords).ifEmpty { engine.nextLetterWeights(typed) }
                 } else {
                     emptyMap()
                 }
