@@ -4829,8 +4829,9 @@ class SuggestionEngine(
                 return applyKeyboardContext(
                     fixedPhoneticStrip(
                         backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
-                    )
-                , preservePrefix = 2).take(limit)
+                    ),
+                    preservePrefix = 2,
+                ).take(limit)
             }
             if (!phoneticMixing) {
                 return applyKeyboardContext(
