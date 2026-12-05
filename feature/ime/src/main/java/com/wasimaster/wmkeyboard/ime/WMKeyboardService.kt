@@ -1323,7 +1323,7 @@ open class WMKeyboardService : InputMethodService() {
     /** Ensures only the newest overlapping Ask AI read may publish context. */
     private var keyboardContextRequestGeneration = 0L
 
-    private fun clearKeyboardContext() {
+    private fun clearKeyboardContext(refreshStrip: Boolean = false) {
         val hadContext = suggestionEngine?.keyboardContextSnapshot != null
         keyboardContextRequestGeneration++
         keyboardContextExpiryJob?.cancel()
@@ -1335,7 +1335,7 @@ open class WMKeyboardService : InputMethodService() {
         suggestionEngine?.keyboardContextSnapshot = null
         // Rebuild the strip without context so an already displayed ranking
         // cannot outlive the snapshot that authorized it.
-        if (hadContext && currentInputStarted && windowOnScreen) refreshSuggestions()
+        if ((hadContext || refreshStrip) && currentInputStarted && windowOnScreen) refreshSuggestions()
     }
 
     private fun keyboardContextAllowedAtRequest(): Boolean {
@@ -1354,9 +1354,12 @@ open class WMKeyboardService : InputMethodService() {
             keyboardContextAllowedAtRequest()
 
     private fun rememberKeyboardContext(screen: ScreenContextService.Screen?) {
+        val engine = suggestionEngine
+        if (screen == null || screen.text.isBlank() || !keyboardContextAllowed(screen) || engine == null) {
+            clearKeyboardContext(refreshStrip = true)
+            return
+        }
         clearKeyboardContext()
-        if (screen == null || screen.text.isBlank() || !keyboardContextAllowed(screen)) return
-        val engine = suggestionEngine ?: return
         val snapshot = KeyboardContextPredictor.createSnapshot(
             visibleText = screen.text,
             appPackage = screen.packageName,
@@ -10586,32 +10589,31 @@ open class WMKeyboardService : InputMethodService() {
      */
     private fun askAiAboutScreen() {
         val service = ScreenContextService.current
-        if (service == null) {
-            clearKeyboardContext()
+        val state = _uiState.value
+        val hasEditor = currentInputStarted
+        if (service == null || state.settings.incognito || state.incognitoOn ||
+            (hasEditor && !keyboardContextAllowedAtRequest())
+        ) {
+            clearKeyboardContext(refreshStrip = true)
             openAskAiSheet(null)
             return
         }
         val inputSession = keyboardInputSessionGeneration
         val requestGeneration = ++keyboardContextRequestGeneration
         val editorPackage = currentInputEditorInfo?.packageName
-        // Eligibility is captured when the read starts; leaving Incognito
-        // before its asynchronous completion must not authorize that read.
-        val predictionEligibleAtStart = keyboardContextAllowedAtRequest()
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            // A late read must not publish into a different editor, and an older
-            // overlapping read must not replace the newest user's request.
-            if (inputSession == keyboardInputSessionGeneration &&
-                requestGeneration == keyboardContextRequestGeneration &&
-                editorPackage == currentInputEditorInfo?.packageName
-            ) {
-                // Keyboard may use this screen only when the focused editor is eligible.
-                // Ask AI's existing attachment flow remains independent.
-                if (predictionEligibleAtStart) rememberKeyboardContext(screen)
+            if (inputSession != keyboardInputSessionGeneration ||
+                requestGeneration != keyboardContextRequestGeneration ||
+                editorPackage != currentInputEditorInfo?.packageName
+            ) return@launch
+
+            val current = _uiState.value
+            val attachment = screen?.takeIf {
+                !current.settings.incognito && !current.incognitoOn && (!hasEditor || keyboardContextAllowed(it))
             }
-            // Keep the existing, user-triggered Ask AI attachment path independent
-            // from whether this result is still eligible for keyboard predictions.
-            openAskAiSheet(screen)
+            if (hasEditor) rememberKeyboardContext(attachment)
+            openAskAiSheet(attachment)
         }
     }
 
@@ -35785,7 +35787,8 @@ open class WMKeyboardService : InputMethodService() {
                         completionLanguage = completing,
                         // Context may reorder tappable suggestions, never the
                         // automatic reading committed by shared-key layouts.
-                        useKeyboardContext = !state.layouts.ambiguousKeys,
+                        useKeyboardContext = !state.layouts.ambiguousKeys &&
+                            (typed.isEmpty() || !state.settings.correction.spaceTakesTop),
                     )
                 }.let { walked ->
                     val (lang, ask) = neural ?: return@let walked
@@ -72654,9 +72657,15 @@ open class WMKeyboardService : InputMethodService() {
             }
         val playVolume = volume ?: settings.sound.volume
         val stream = settings.sound.stream
+        // Nothing a key sound does may end the keyboard: this thread has no
+        // handler above it, so one throw here kills the process, and before
+        // the first unlock that was a lock screen nobody could type a
+        // password into (#1509). A press that cannot sound stays silent.
         feedbackPlayer.post {
-            KeySoundPlayer.useStream(stream)
-            KeySoundPlayer.play(this, resolved, playVolume, resolvedId, target, phase)
+            runCatching {
+                KeySoundPlayer.useStream(stream)
+                KeySoundPlayer.play(this, resolved, playVolume, resolvedId, target, phase)
+            }.onFailure { DebugLog.e("feedback", "key sound failed", it) }
         }
     }
 
@@ -72774,16 +72783,19 @@ open class WMKeyboardService : InputMethodService() {
         // Off the main thread; see [feedbackPlayer]. A view detached in the
         // meantime makes the system route report false, and the player falls
         // back to the vibrator, so a press is never silent for it.
+        // Guarded for the key sound's reason, just above playKeySound's post.
         feedbackPlayer.post {
-            HapticPlayer.play(
-                this,
-                haptics.style,
-                haptics.amplitude,
-                haptics.strengthMs,
-                view,
-                respectSystemSetting = respectSystem,
-                asHardwareFeedback = asHardware,
-            )
+            runCatching {
+                HapticPlayer.play(
+                    this,
+                    haptics.style,
+                    haptics.amplitude,
+                    haptics.strengthMs,
+                    view,
+                    respectSystemSetting = respectSystem,
+                    asHardwareFeedback = asHardware,
+                )
+            }.onFailure { DebugLog.e("feedback", "haptic failed", it) }
         }
     }
 

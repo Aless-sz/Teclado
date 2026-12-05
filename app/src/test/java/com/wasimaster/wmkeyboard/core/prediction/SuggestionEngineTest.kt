@@ -354,6 +354,20 @@ class SuggestionEngineTest {
         assertEquals("candidate10", e.suggest("", previousWord = "the", limit = 1).first())
     }
 
+    @Test fun freshContextKeepsTheRequestedNumberOfSentenceOpeners() {
+        val openers = (1..30).map { "bonjour$it" }
+        val e = engine().apply {
+            englishSources = false
+            primaryLanguageId = "fr"
+            sentenceOpeners = mapOf("fr" to openers)
+            keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor
+                .createSnapshot(openers.last())
+        }
+        val suggestions = e.suggest("", previousWord = WordContext.SENTENCE_START, limit = 30)
+        assertEquals(openers.toSet(), suggestions.toSet())
+        assertEquals(openers.last(), suggestions.first())
+    }
+
     @Test fun nextWordsAreUnchangedByTheCarry() {
         val lexicon = UserLexicon(null)
         repeat(2) { lexicon.learnBigram("good", "morning") }
@@ -1610,6 +1624,12 @@ class SuggestionEngineTest {
             assertTrue("a completion still leads $s", s[0].startsWith("mist") && s[0] != "mist")
             assertEquals(listOf("mist", "most"), s.subList(1, 3))
         }
+        val baseline = e.suggest("mist", previousWord = null, limit = 20)
+        val fresh = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot("most")
+        e.keyboardContextSnapshot = fresh
+        assertEquals(baseline, e.suggest("mist", previousWord = null, limit = 20, useKeyboardContext = false))
+        e.keyboardContextSnapshot = fresh.copy(capturedAtNanos = fresh.capturedAtNanos - 31_000_000_000L)
+        assertEquals(baseline, e.suggest("mist", previousWord = null, limit = 20))
         // Two chips have no room for the three of them.
         assertTrue("most" !in e.suggest("mist", previousWord = null, limit = 2, phoneticSlots = 2))
         assertNull(e.shouldAutocorrect("mist"))

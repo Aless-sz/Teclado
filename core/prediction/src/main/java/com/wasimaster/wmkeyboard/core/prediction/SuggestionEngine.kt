@@ -414,21 +414,13 @@ class SuggestionEngine(
     private fun applyKeyboardContext(
         words: List<String>,
         preservePrefix: Int = 0,
-        preserveAt: Int? = null,
         enabled: Boolean = true,
     ): List<String> {
         if (!enabled) return words
         val snapshot = keyboardContextSnapshot?.takeIf { KeyboardContextPredictor.isFresh(it) } ?: return words
         val prefix = words.take(preservePrefix.coerceIn(0, words.size))
-        val at = preserveAt?.takeIf { it >= prefix.size && it < words.size }
-        val pinnedAt = at?.let { words[it] }
-        val candidates = words.drop(prefix.size).filterIndexed { index, _ ->
-            pinnedAt == null || index + prefix.size != at
-        }
-        val ranked = KeyboardContextPredictor.rank(candidates, snapshot, Locale.ROOT).map { it.word }
-        if (pinnedAt == null || at == null) return prefix + ranked
-        val insertion = (at - prefix.size).coerceIn(0, ranked.size)
-        return prefix + ranked.take(insertion) + pinnedAt + ranked.drop(insertion)
+        val ranked = KeyboardContextPredictor.rank(words.drop(prefix.size), snapshot, Locale.ROOT)
+        return prefix + ranked.map { it.word }
     }
 
     /**
@@ -4828,7 +4820,7 @@ class SuggestionEngine(
             return applyKeyboardContext(
                 nextWords(
                     previousWord, previousWord2,
-                    if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
+                    maxOf(limit, if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else RERANK_POOL),
                     previousWord3,
                 ),
                 enabled = useKeyboardContext,
@@ -4838,7 +4830,7 @@ class SuggestionEngine(
             return applyKeyboardContext(
                 nativeCompletions(
                     completionLanguage, composing, previousWord,
-                    if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
+                    maxOf(limit, if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else RERANK_POOL),
                 ),
                 preservePrefix = 1,
                 enabled = useKeyboardContext,
@@ -4849,16 +4841,13 @@ class SuggestionEngine(
                 suggest(
                     composing, previousWord, phoneticLanguage = null, limit = limit, touch = touch,
                     previousWord2 = previousWord2, recentWords = recentWords, keys = keys,
-                    previousWord3 = previousWord3,
+                    previousWord3 = previousWord3, useKeyboardContext = false,
                 )
             }
             phoneticFixedStrip?.let { source ->
-                return applyKeyboardContext(
-                    fixedPhoneticStrip(
-                        backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
-                    ),
-                    preservePrefix = if (latinForm(composing) == backend.scheme.transliterate(composing)) 1 else 2,
-                    enabled = useKeyboardContext,
+                return fixedPhoneticStrip(
+                    backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL),
+                    phoneticSlots, source, useKeyboardContext, latinCompletions,
                 ).take(limit)
             }
             if (!phoneticMixing) {
@@ -4868,14 +4857,9 @@ class SuggestionEngine(
                     enabled = useKeyboardContext,
                 ).take(limit)
             }
-            val strip = phoneticStrip(
-                backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
-            )
-            return applyKeyboardContext(
-                strip,
-                preservePrefix = 1,
-                preserveAt = (phoneticSlots - 1).takeIf { it > 0 && it < strip.size },
-                enabled = useKeyboardContext,
+            return phoneticStrip(
+                backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL),
+                phoneticSlots, useKeyboardContext, latinCompletions,
             ).take(limit)
         }
 
@@ -5178,7 +5162,7 @@ class SuggestionEngine(
         val contextBase = reordered ?: ranked
         // A fully typed, known word is the commit target; keep it ahead of
         // carried followers before contextual ranking starts.
-        val protectedBase = if (known) {
+        val protectedBase = if (known && hasFreshKeyboardContext(useKeyboardContext)) {
             listOfNotNull(contextBase.firstOrNull { it.equals(typedWord, ignoreCase = true) }) +
                 contextBase.filterNot { it.equals(typedWord, ignoreCase = true) }
         } else {
@@ -5217,11 +5201,7 @@ class SuggestionEngine(
             // pattern still wins, so a deliberate "BOSTON" is not undone.
             .map { if (it.contains('@')) it else matchCase(composing, displayForm(it, lower)) }
         if (ambiguous) return latin
-        return applyKeyboardContext(
-            withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots),
-            preservePrefix = 1,
-            enabled = useKeyboardContext,
-        )
+        return withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots)
     }
 
     /**
@@ -6219,11 +6199,11 @@ class SuggestionEngine(
         // decomposed ([WordKey] explains why both exist), so a prefix with one
         // in it is asked both ways.
         for (prefix in listOf(composed, WordKey.surface(composed)).distinct()) {
-            for (word in index.completions(prefix, NATIVE_COMPLETION_POOL)) {
+            for (word in index.completions(prefix, maxOf(limit, NATIVE_COMPLETION_POOL))) {
                 scores[word] = ln(1.0 + index.frequencyOf(word)) / scale
             }
         }
-        for (learned in userLexicon.complete(WordKey.of(composed), NATIVE_COMPLETION_POOL)) {
+        for (learned in userLexicon.complete(WordKey.of(composed), maxOf(limit, NATIVE_COMPLETION_POOL))) {
             val score = LEARNED_COMPLETION_FLOOR + ln(1.0 + learned.frequency) / LEARNED_COMPLETION_SCALE
             scores.merge(displayForm(learned.word), score, ::maxOf)
         }
@@ -7316,29 +7296,32 @@ class SuggestionEngine(
         previousWord2: String?,
         limit: Int,
         slots: Int,
+        useKeyboardContext: Boolean,
         latinCompletions: () -> List<String>,
     ): List<String> {
         // Never empty: with every reading on the never-suggest list the rules'
         // own is still what a space commits, and the head has to say so.
         val native = nativeReadings(backend, composing, limit, previousWord, previousWord2)
             .ifEmpty { listOf(backend.scheme.transliterate(composing)) }
+        val rankedNative = applyKeyboardContext(native, preservePrefix = 1, enabled = useKeyboardContext)
         val literal = latinForm(composing)
         val latinLeads = scriptVerdict(backend, composing, previousWord).script == PhoneticScript.LATIN
         val pin = (slots - 1).coerceIn(1, maxOf(1, limit - 1))
         if (!latinLeads && detectedLanguageId() != EN) {
-            return pinned(native, literal, pin).take(limit)
+            return pinned(rankedNative, literal, pin).take(limit)
         }
         val latin = LinkedHashSet<String>()
         latin.add(literal)
         for (word in latinCompletions()) {
             if (!word.equals(literal, ignoreCase = true)) latin.add(word)
         }
+        val rankedLatin = applyKeyboardContext(latin.toList(), preservePrefix = 1, enabled = useKeyboardContext)
         val ordered = if (latinLeads) {
             val top = native.firstOrNull()
-            val head = if (top == null) latin.toList() else pinned(latin.toList(), top, pin)
-            head + native.drop(1)
+            val head = if (top == null) rankedLatin else pinned(rankedLatin, top, pin)
+            head + rankedNative.drop(1)
         } else {
-            native.take(1) + latin + native.drop(1)
+            rankedNative.take(1) + rankedLatin + rankedNative.drop(1)
         }
         return ordered.distinct().take(limit)
     }
@@ -7362,6 +7345,7 @@ class SuggestionEngine(
         limit: Int,
         slots: Int,
         source: PhoneticStripSource,
+        useKeyboardContext: Boolean,
         latinCompletions: () -> List<String>,
     ): List<String> {
         val literal = latinForm(composing)
@@ -7371,9 +7355,10 @@ class SuggestionEngine(
         val want = limit + fixed.size
         val native = { nativeReadings(backend, composing, want, previousWord, previousWord2).filterNot(::isFixed) }
         val english = { englishCompletions(composing, want, latinCompletions).filterNot(::isFixed) }
+        fun rank(words: List<String>) = applyKeyboardContext(words, enabled = useKeyboardContext)
         val rest = when (source) {
-            PhoneticStripSource.NATIVE -> native()
-            PhoneticStripSource.ENGLISH -> english()
+            PhoneticStripSource.NATIVE -> rank(native())
+            PhoneticStripSource.ENGLISH -> rank(english())
             PhoneticStripSource.SMART -> {
                 val englishLeads = detectedLanguageId() == EN ||
                     readScript(backend, composing, previousWord).script == PhoneticScript.LATIN
@@ -7384,9 +7369,9 @@ class SuggestionEngine(
                 val visible = slots - fixed.size
                 val top = other.firstOrNull()
                 if (top != null && visible >= 2) {
-                    pinned(lead, top, visible - 1) + other.drop(1)
+                    pinned(rank(lead), top, visible - 1) + rank(other.drop(1))
                 } else {
-                    lead + other
+                    rank(lead) + rank(other)
                 }
             }
         }

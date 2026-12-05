@@ -89,6 +89,16 @@ class KeyboardContextPredictorTest {
     }
 
     @Test
+    fun identifiersInsideLabelledValuesCannotExposeFragments() {
+        val snapshot = KeyboardContextPredictor.createSnapshot(
+            visibleText = "password: rose12345678orchid keep",
+            recentConversation = "clave=rose@example.org/orchid keep",
+        )
+        assertEquals("keep", snapshot.visibleText.trim())
+        assertEquals("keep", snapshot.recentConversation.trim())
+    }
+
+    @Test
     fun emptyCandidatesReturnAnEmptyList() {
         assertEquals(
             emptyList<KeyboardContextPredictor.RankedSuggestion>(),

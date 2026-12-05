@@ -91,12 +91,12 @@ object KeyboardContextPredictor {
     }
 
     private fun sanitize(value: String): String = value
-        .replace(emailRegex, " ")
-        .replace(phoneOrLongNumberRegex, " ")
         // Remove complete quoted assignments first so commas and semicolons
         // inside a quoted secret cannot leave a suffix available to ranking.
         .replace(quotedLabelledSecretRegex, " ")
         .replace(labelledSecretRegex, " ")
+        .replace(emailRegex, " ")
+        .replace(phoneOrLongNumberRegex, " ")
 
     private fun normalize(value: String, locale: Locale): String =
         Normalizer.normalize(value.lowercase(locale), Normalizer.Form.NFKC)
