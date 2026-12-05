@@ -278,6 +278,16 @@ class SuggestionEngineTest {
         assertFalse("dujon" in e.suggest("dx", previousWord = "cholo", limit = 3))
     }
 
+    @Test fun aContextPromotedNextWordStaysVisibleAfterTheFirstLetter() {
+        val e = followersEngine()
+        e.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "dujon",
+            )
+        assertEquals("dujon", e.suggest("", previousWord = "cholo", limit = 3).first())
+        assertEquals("dujon", e.suggest("d", previousWord = "cholo", limit = 3).first())
+    }
+
     @Test fun aKnownWordTypedInFullStaysAheadOfACarriedFollower() {
         val engine = followersEngine()
         val strip = engine.suggest("do", previousWord = "to", limit = 3)
@@ -296,6 +306,20 @@ class SuggestionEngineTest {
         val e = followersEngine()
         e.blacklist = setOf("dujon")
         assertFalse("dujon" in e.suggest("d", previousWord = "cholo", limit = 3))
+    }
+
+    @Test fun aShadowedApostropheRepairStaysFirstWhenContextPrefersTheTypedWord() {
+        val e = SuggestionEngine(
+            PackedTrie.of(listOf("thats" to 100_000, "that" to 10_000, "s" to 100)),
+            BengaliPhoneticIndex(emptyList()),
+            UserLexicon(null),
+        )
+        assertEquals("that's", e.elide("thats"))
+        e.keyboardContextSnapshot =
+            com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+                visibleText = "thats",
+            )
+        assertEquals("that's", e.suggest("thats", previousWord = null, limit = 3).first())
     }
 
     @Test fun explicitScreenContextCanRerankTypedCandidatesBeyondVisibleLimit() {
