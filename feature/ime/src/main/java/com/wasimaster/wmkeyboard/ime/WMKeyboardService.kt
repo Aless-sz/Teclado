@@ -1366,6 +1366,10 @@ open class WMKeyboardService : InputMethodService() {
         keyboardContextExpiryJob = serviceScope.launch {
             delay(KeyboardContextPredictor.MAX_AGE_MILLIS)
             if (engine.keyboardContextSnapshot === snapshot) {
+                suggestionJob?.cancel()
+                resolutionJob?.cancel()
+                pendingResolution = null
+                commitResolution = null
                 engine.keyboardContextSnapshot = null
                 // Expiry revokes both future use and the strip already shown.
                 if (currentInputStarted && windowOnScreen) refreshSuggestions()
