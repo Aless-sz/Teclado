@@ -33,7 +33,7 @@ object KeyboardContextPredictor {
     private val emailRegex = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
     private val phoneOrLongNumberRegex = Regex("\\+?\\d[\\d .()/-]{6,}\\d")
     private val quotedLabelledSecretRegex = Regex(
-        """(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*')"""
+        """(?i)\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
     )
     private val labelledSecretRegex = Regex(
         "(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*[^\\s,;]+"
