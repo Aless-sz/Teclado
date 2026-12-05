@@ -1320,12 +1320,11 @@ open class WMKeyboardService : InputMethodService() {
     private var keyboardContextExpiryJob: Job? = null
     /** Invalidates screen reads that finish after their originating editor session. */
     private var keyboardInputSessionGeneration = 0L
-    /** Ensures only the newest overlapping Ask AI read may publish context. */
-    private var keyboardContextRequestGeneration = 0L
+    /** Only the newest explicit Ask AI action may open its sheet. */
+    private var askAiRequestGeneration = 0L
 
     private fun clearKeyboardContext(refreshStrip: Boolean = false) {
         val hadContext = suggestionEngine?.keyboardContextSnapshot != null
-        keyboardContextRequestGeneration++
         keyboardContextExpiryJob?.cancel()
         keyboardContextExpiryJob = null
         suggestionJob?.cancel()
@@ -10588,6 +10587,7 @@ open class WMKeyboardService : InputMethodService() {
      * for as long as the page took to answer.
      */
     private fun askAiAboutScreen() {
+        val requestGeneration = ++askAiRequestGeneration
         val service = ScreenContextService.current
         val state = _uiState.value
         val hasEditor = currentInputStarted
@@ -10597,10 +10597,9 @@ open class WMKeyboardService : InputMethodService() {
             return
         }
         val inputSession = keyboardInputSessionGeneration
-        val requestGeneration = ++keyboardContextRequestGeneration
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            if (requestGeneration != keyboardContextRequestGeneration) return@launch
+            if (requestGeneration != askAiRequestGeneration) return@launch
 
             // A field may restart while the explicit read is in flight. That
             // invalidates prediction context, not the user's Ask AI action:
