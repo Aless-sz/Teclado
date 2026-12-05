@@ -72,3 +72,24 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 
 ## Criterio de registro
 Anotar solo cambios realizados y resultados observados. Diferenciar siempre entre pendiente, ejecutado y aprobado; nunca marcar una prueba como exitosa sin evidencia.
+
+## Correcciones tras revisión de CodeRabbit (2026-12-05)
+
+- [x] El motor conserva el límite original de candidatos cuando no hay contexto predictivo vigente; solo amplía el pool cuando existe contexto explícito y vigente.
+- [x] Las predicciones de siguiente palabra promovidas por contexto se vuelven a ordenar al reconstruir los seguidores tras escribir la primera letra.
+- [x] La reparación de apóstrofo que el espacio confirma se protege antes de la palabra escrita cuando ambas compiten bajo contexto.
+- [x] La tira fonética separa la profundidad del pool de ranking del límite real de chips visibles, para que el chip nativo alternativo no quede fuera del corte final.
+- [x] La acción explícita Ask AI tiene una generación independiente del ciclo de vida del contexto predictivo. Un cambio de campo invalida el adjunto anterior, pero no cancela la apertura de la hoja solicitada.
+- [x] El adjunto de Ask AI ya no hereda la restricción de coincidencia del paquete de la aplicación que se usa para habilitar el contexto predictivo; los controles de incógnito y de sesión siguen aplicándose y el predictor conserva sus comprobaciones estrictas.
+- [x] Smart Hit Detection calcula su distribución de siguiente letra desde una lista independiente del contexto de pantalla, para que el texto leído no cambie qué tecla vecina selecciona el toque.
+- [x] Se añadieron pruebas de regresión para seguidores promovidos por contexto al comenzar a escribir y para la prioridad de la reparación con apóstrofo.
+- [ ] No se ha ejecutado todavía la suite Kotlin/Android ni la compilación APK en esta ronda.
+- [ ] No hay ejecuciones de GitHub Actions asociadas al head actual consultado (f972030dac7c9025afee05d9aa24ebd034c5a5ab); CI sigue pendiente, no aprobado.
+- [ ] Falta solicitar y revisar una nueva pasada de CodeRabbit sobre el head corregido, y ejecutar las pruebas en un entorno con el SDK Android configurado.
+- Pull request #1 continúa abierto y sin fusionar. No se han integrado cambios en main ni en el repositorio original del desarrollador.
+
+Commits de esta ronda:
+- 5d6bd79b34d67f5886bc2dff22759bab95b34428 — límites de pool, tira fonética, seguidores y orden de commit.
+- 114e4b2dee77965ae4c5ca1589cf85aff22d72eb — pruebas para seguidores contextuales y reparación con apóstrofo.
+- 695cbe6755449eebb9b83cefd8ad0f08885c28f7 — Ask AI independiente y Smart Hit Detection sin contexto de pantalla.
+- f972030dac7c9025afee05d9aa24ebd034c5a5ab — ciclo de vida de solicitud Ask AI separado de la invalidación del contexto.
