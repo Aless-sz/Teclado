@@ -299,6 +299,23 @@ class SuggestionEngineTest {
         assertEquals("help", e.suggest("he", previousWord = null, limit = 1).first())
     }
 
+    @Test fun explicitScreenContextKeepsComposedWordFirstForNativeCompletions() {
+        val e = SuggestionEngine(
+            Trie(),
+            BengaliPhoneticIndex(listOf("বাংলা" to 10_000)),
+            UserLexicon(null),
+        )
+
+        assertEquals("বা", e.suggest("বা", previousWord = null, limit = 2, completionLanguage = "bn").first())
+
+        e.keyboardContextSnapshot = com.wasimaster.wmkeyboard.prediction.context.KeyboardContextPredictor.createSnapshot(
+            visibleText = "বাংলা",
+        )
+        // Space commits the composed text, so contextual ranking may only
+        // reorder completions after that fixed first candidate.
+        assertEquals("বা", e.suggest("বা", previousWord = null, limit = 2, completionLanguage = "bn").first())
+    }
+
     @Test fun explicitScreenContextCanRerankNextWordPredictions() {
         val lexicon = UserLexicon(null)
         repeat(3) { lexicon.learnBigram("the", "hello") }
