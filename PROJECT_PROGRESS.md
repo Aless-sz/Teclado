@@ -108,4 +108,7 @@ Commits de esta ronda:
 
 Commit:
 - 4fff0519a33df8f1731ede793d6db1a768e665d9 — invalida el contexto predictivo de lecturas Ask AI que cruzan modos protegidos.
+- [x] El inicio de un nuevo campo también elimina cualquier snapshot anterior cuando la aplicación de destino está configurada como privada, incluso si Android marca el cambio como un reinicio del mismo editor.
 
+Commit:
+- fc72f5390d7ac8c5704b37863c655a15b27d1519 — limpia el contexto al entrar en una aplicación configurada como privada.
