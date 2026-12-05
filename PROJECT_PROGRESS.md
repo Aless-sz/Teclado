@@ -1,6 +1,6 @@
 # Keyboard — registro de avances
 
-Última actualización: 2026-12-04
+Última actualización: 2026-12-05
 
 ## Identidad del proyecto
 - Nombre oficial del proyecto: **Keyboard**.
@@ -35,11 +35,22 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - [x] La revisión más reciente de CodeRabbit detectó que el reordenamiento contextual podía mover una completion nativa por delante del texto compuesto que confirma la barra espaciadora; se fijó la primera posición y se añadió una prueba de regresión para Bengali.
 - [ ] Falta ejecutar compilación, pruebas unitarias y solicitar una nueva revisión de CodeRabbit después de la corrección de completions nativas.
 
+## Correcciones adicionales tras la revisión manual del 2026-12-05
+- [x] La redacción de secretos etiquetados ahora elimina valores completos entre comillas (incluidas comas y punto y coma) antes del filtro de valores sin comillas; se añadió una prueba de regresión.
+- [x] La elegibilidad de privacidad para reutilizar contexto se captura al iniciar la lectura de pantalla y se vuelve a comprobar al publicarla; el adjunto original de Ask AI sigue siendo independiente.
+- [x] El contexto no interviene en la decodificación automática de teclados con teclas compartidas; se añadió un parámetro explícito para desactivar el reordenamiento en ese camino.
+- [x] La expiración o revocación cancela trabajos de sugerencias/resolución pendientes, invalida la resolución de commit y reconstruye la tira sin contexto.
+- [x] Se conserva el chip alternativo en su posición fija en las tiras fonéticas mixtas y el primer candidato que confirma la composición.
+- [x] Las palabras conocidas ya completas se fijan delante de los seguidores arrastrados antes del reordenamiento contextual.
+- [x] Con un snapshot vigente, se amplía el pool de candidatos de palabras escritas, completions nativas y siguiente palabra antes de aplicar el límite visible. Sin contexto vigente se conserva el tamaño anterior del pool.
+- [x] Se añadieron pruebas para secretos entrecomillados, palabra conocida frente a follower y promoción de siguiente palabra fuera del pool original.
+- [ ] Las pruebas añadidas y la compilación Kotlin/Android todavía no se han ejecutado; requieren CI o un entorno Gradle/Android.
+
 ## Estado de revisión y validación
 - Pull request #1: abierto; no fusionado.
 - Título del PR actualizado a Keyboard.
-- CodeRabbit: revisión anterior detectó cinco hallazgos; las correcciones se publicaron en `data-context-ai`. La revisión del head `be21159` encontró un hallazgo menor en completions nativas; corregido en commits posteriores. Nueva revisión del head corregido pendiente.
-- Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. No hay ejecuciones de GitHub Actions asociadas al último head consultado; CI sigue sin verificar.
+- CodeRabbit revisó el head `00e4f550` el 2026-12-05 y señaló problemas de ranking, privacidad, expiración y efectos sobre decodificación automática. Se aplicaron correcciones adicionales en commits posteriores; falta revisar el nuevo head.
+- Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. Para el head consultado `8dcfa5f`, GitHub Actions no registraba ejecuciones ni estados de CI; tras los commits más recientes se debe volver a consultar. CI sigue sin verificar.
 - El repositorio tiene `.github/workflows/ci.yml`, pero no se encontró una ejecución asociada al head consultado. CI/compilación Android y suite completa de pruebas: pendientes de verificar; no se registran como exitosas.
 
 ## Próximos pasos
