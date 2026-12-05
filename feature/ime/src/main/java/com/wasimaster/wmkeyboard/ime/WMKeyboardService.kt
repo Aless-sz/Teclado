@@ -1325,6 +1325,7 @@ open class WMKeyboardService : InputMethodService() {
 
     private fun clearKeyboardContext(refreshStrip: Boolean = false) {
         val hadContext = suggestionEngine?.keyboardContextSnapshot != null
+        val hadPendingWork = suggestionJob?.isActive == true || resolutionJob?.isActive == true
         keyboardContextExpiryJob?.cancel()
         keyboardContextExpiryJob = null
         suggestionJob?.cancel()
@@ -1332,9 +1333,11 @@ open class WMKeyboardService : InputMethodService() {
         pendingResolution = null
         commitResolution = null
         suggestionEngine?.keyboardContextSnapshot = null
-        // Rebuild the strip without context so an already displayed ranking
-        // cannot outlive the snapshot that authorized it.
-        if ((hadContext || refreshStrip) && currentInputStarted && windowOnScreen) refreshSuggestions()
+        // Rebuild the strip whenever clearing context or cancelling in-flight
+        // work could leave the last published candidates on screen.
+        if ((hadContext || hadPendingWork || refreshStrip) && currentInputStarted && windowOnScreen) {
+            refreshSuggestions()
+        }
     }
 
     private fun keyboardContextAllowedAtRequest(): Boolean {
