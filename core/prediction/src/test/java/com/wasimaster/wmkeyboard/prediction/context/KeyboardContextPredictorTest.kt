@@ -75,6 +75,20 @@ class KeyboardContextPredictorTest {
     }
 
     @Test
+    fun quotedLabelledSecretsAreRemovedAsCompleteValues() {
+        val snapshot = KeyboardContextPredictor.createSnapshot(
+            """password: "***REDACTED_SECRET_ASSIGNMENT***,orchid"; CVV='secret, phrase'; password: secreto Minecraft"""
+        )
+
+        assertFalse(snapshot.visibleText.contains("REDACTED_SECRET_ASSIGNMENT"))
+        assertFalse(snapshot.visibleText.contains("orchid"))
+        assertFalse(snapshot.visibleText.contains("secret"))
+        assertFalse(snapshot.visibleText.contains("phrase"))
+        assertFalse(snapshot.visibleText.contains("secreto"))
+        assertTrue(snapshot.visibleText.contains("Minecraft"))
+    }
+
+    @Test
     fun emptyCandidatesReturnAnEmptyList() {
         assertEquals(
             emptyList<KeyboardContextPredictor.RankedSuggestion>(),
