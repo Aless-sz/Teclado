@@ -1320,10 +1320,18 @@ open class WMKeyboardService : InputMethodService() {
     private var keyboardContextExpiryJob: Job? = null
     /** Invalidates screen reads that finish after their originating editor session. */
     private var keyboardInputSessionGeneration = 0L
+    /**
+     * Invalidates prediction reuse when context is cleared during an in-flight
+     * screen read, including a brief transition into a protected mode.
+     */
+    private var keyboardContextInvalidationGeneration = 0L
     /** Only the newest explicit Ask AI action may open its sheet. */
     private var askAiRequestGeneration = 0L
 
     private fun clearKeyboardContext(refreshStrip: Boolean = false) {
+        // A pending Ask AI screen read must not repopulate context after any
+        // privacy/session invalidation, even if the user later leaves that mode.
+        keyboardContextInvalidationGeneration++
         val hadContext = suggestionEngine?.keyboardContextSnapshot != null
         val hadPendingWork = suggestionJob?.isActive == true || resolutionJob?.isActive == true
         keyboardContextExpiryJob?.cancel()
@@ -6042,7 +6050,11 @@ open class WMKeyboardService : InputMethodService() {
         // Keyboard's contextual snapshot is private-field data too: drop it immediately when
         // either the editor or the keyboard enters a protected mode.
         serviceScope.launch {
-            _uiState.map { it.secureField || it.incognitoOn || it.settings.incognito }
+            _uiState.map { state ->
+                val info = currentInputEditorInfo
+                state.secureField || state.incognitoOn || state.settings.incognito ||
+                    (info != null && fieldWantsIncognito(state.settings, info))
+            }
                 .distinctUntilChanged()
                 .collect { protected -> if (protected) clearKeyboardContext() }
         }
@@ -10594,12 +10606,17 @@ open class WMKeyboardService : InputMethodService() {
         val service = ScreenContextService.current
         val state = _uiState.value
         val hasEditor = currentInputStarted
+        // Capture prediction eligibility before the asynchronous read. Ask AI's
+        // explicit attachment remains independent, but a read started from a
+        // secret or app-private editor must never seed prediction context.
+        val predictionEligibleAtRequest = hasEditor && keyboardContextAllowedAtRequest()
         if (service == null || state.settings.incognito || state.incognitoOn) {
             clearKeyboardContext(refreshStrip = true)
             openAskAiSheet(null)
             return
         }
         val inputSession = keyboardInputSessionGeneration
+        val contextGeneration = keyboardContextInvalidationGeneration
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
             if (requestGeneration != askAiRequestGeneration) return@launch
@@ -10615,7 +10632,18 @@ open class WMKeyboardService : InputMethodService() {
             // Prediction context has stricter editor/package/secret-field
             // checks in rememberKeyboardContext; Ask AI keeps its own explicit
             // attachment path and only applies the incognito/session gates above.
-            if (hasEditor && sessionIsCurrent) rememberKeyboardContext(attachment)
+            if (hasEditor && sessionIsCurrent) {
+                val predictionStillEligible = predictionEligibleAtRequest &&
+                    contextGeneration == keyboardContextInvalidationGeneration &&
+                    keyboardContextAllowedAtRequest()
+                if (predictionStillEligible) {
+                    rememberKeyboardContext(attachment)
+                } else {
+                    // Do not let a protected-mode transition during the read
+                    // become eligible again merely because the mode was exited.
+                    clearKeyboardContext(refreshStrip = true)
+                }
+            }
             openAskAiSheet(attachment)
         }
     }
