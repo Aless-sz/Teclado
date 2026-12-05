@@ -32,6 +32,9 @@ object KeyboardContextPredictor {
     private val tokenRegex = Regex("[\\p{L}\\p{M}\\p{N}]+")
     private val emailRegex = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
     private val phoneOrLongNumberRegex = Regex("\\+?\\d[\\d .()/-]{6,}\\d")
+    private val quotedLabelledSecretRegex = Regex(
+        """(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*')"""
+    )
     private val labelledSecretRegex = Regex(
         "(?i)\\b(?:password|contraseña|clave|pin|cvv|cvc|security code|código de seguridad)\\s*[:=]\\s*[^\\s,;]+"
     )
@@ -88,6 +91,9 @@ object KeyboardContextPredictor {
     private fun sanitize(value: String): String = value
         .replace(emailRegex, " ")
         .replace(phoneOrLongNumberRegex, " ")
+        // Remove complete quoted assignments first so commas and semicolons
+        // inside a quoted secret cannot leave a suffix available to ranking.
+        .replace(quotedLabelledSecretRegex, " ")
         .replace(labelledSecretRegex, " ")
 
     private fun normalize(value: String, locale: Locale): String =
