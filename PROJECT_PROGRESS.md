@@ -57,6 +57,8 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 
 - El commit incorpora `main` en `data-context-ai`. En el código se verificaron el orden de limpieza de secretos, el tamaño del pool para límites superiores a 24, la promoción de palabras conocidas condicionada a contexto vigente y la actualización de la tira tras una lectura fallida o sin servicio.
 - Se compilaron el predictor y su clase de pruebas directamente con Kotlin/JVM. JUnit ejecutó las ocho pruebas de `KeyboardContextPredictorTest` y pasaron las ocho, incluida la que comprueba que no queda parte del secreto en el texto visible ni en la conversación reciente.
+- El motor nativo se verificó con `cargo test --offline --release --manifest-path native/wm-engine/Cargo.toml`. Pasaron 642 pruebas y quedaron 5 ignoradas.
+- Gradle 9.8.2 compiló la lógica de construcción. La ejecución de `unitTests assembleIntlDebug -Pwmkb.skipBenchmarks=true` terminó al resolver el SDK requerido por `:app:testIntlDebugUnitTest`: falta la aceptación de la licencia de Android SDK Platform 37.0 en este entorno.
 - Las pruebas de integración de `SuggestionEngine`, el comportamiento del servicio Android y la compilación de la APK requieren validación adicional. GitHub Actions mostraba cero ejecuciones del flujo CI al revisar este commit. Los cuatro hilos de CodeRabbit seguían abiertos.
 
 ## Próximos pasos
