@@ -93,3 +93,6 @@ Commits de esta ronda:
 - 114e4b2dee77965ae4c5ca1589cf85aff22d72eb — pruebas para seguidores contextuales y reparación con apóstrofo.
 - 695cbe6755449eebb9b83cefd8ad0f08885c28f7 — Ask AI independiente y Smart Hit Detection sin contexto de pantalla.
 - f972030dac7c9025afee05d9aa24ebd034c5a5ab — ciclo de vida de solicitud Ask AI separado de la invalidación del contexto.
+- [x] La limpieza del contexto ahora detecta si canceló trabajo de sugerencias/resolución pendiente y reconstruye la tira aunque antes no existiera un snapshot contextual.
+- [ ] Las pruebas y CI continúan pendientes de ejecución en un entorno Android configurado.
+- ae0f250471452413ff84768c321456197bbaa917 — reconstrucción de sugerencias después de cancelar trabajo pendiente.
