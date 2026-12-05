@@ -1352,6 +1352,7 @@ open class WMKeyboardService : InputMethodService() {
         val info = currentInputEditorInfo?.takeIf { currentInputStarted } ?: return false
         val state = _uiState.value
         return currentInputConnection != null &&
+            !state.secureField &&
             !isSecretField(info) &&
             !state.incognitoOn &&
             !state.settings.incognito &&
