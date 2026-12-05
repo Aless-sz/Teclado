@@ -1318,8 +1318,13 @@ open class WMKeyboardService : InputMethodService() {
 
     /** The screen context captured by the user's explicit Ask AI action. */
     private var keyboardContextExpiryJob: Job? = null
+    /** Invalidates screen reads that finish after their originating editor session. */
+    private var keyboardInputSessionGeneration = 0L
+    /** Ensures only the newest overlapping Ask AI read may publish context. */
+    private var keyboardContextRequestGeneration = 0L
 
     private fun clearKeyboardContext() {
+        keyboardContextRequestGeneration++
         keyboardContextExpiryJob?.cancel()
         keyboardContextExpiryJob = null
         suggestionEngine?.keyboardContextSnapshot = null
@@ -10568,11 +10573,23 @@ open class WMKeyboardService : InputMethodService() {
             openAskAiSheet(null)
             return
         }
+        val inputSession = keyboardInputSessionGeneration
+        val requestGeneration = ++keyboardContextRequestGeneration
+        val editorPackage = currentInputEditorInfo?.packageName
         serviceScope.launch {
             val screen = withContext(Dispatchers.IO) { runCatching { service.read() }.getOrNull() }
-            // Keyboard may use this screen only when the focused editor is eligible.
-            // Ask AI's existing attachment flow remains independent.
-            rememberKeyboardContext(screen)
+            // A late read must not publish into a different editor, and an older
+            // overlapping read must not replace the newest user's request.
+            if (inputSession == keyboardInputSessionGeneration &&
+                requestGeneration == keyboardContextRequestGeneration &&
+                editorPackage == currentInputEditorInfo?.packageName
+            ) {
+                // Keyboard may use this screen only when the focused editor is eligible.
+                // Ask AI's existing attachment flow remains independent.
+                rememberKeyboardContext(screen)
+            }
+            // Keep the existing, user-triggered Ask AI attachment path independent
+            // from whether this result is still eligible for keyboard predictions.
             openAskAiSheet(screen)
         }
     }
@@ -11083,6 +11100,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        keyboardInputSessionGeneration++
         inputStarts++
         // Context belongs to one explicit screen-read session, never the next field.
         val capturedPackage = suggestionEngine?.keyboardContextSnapshot?.appPackage
@@ -13237,6 +13255,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        keyboardInputSessionGeneration++
         clearKeyboardContext()
         passwordRequest.fieldLeft(SystemClock.elapsedRealtime())
         // #1511: the field a hidden keyboard was taking a computer's keys for
