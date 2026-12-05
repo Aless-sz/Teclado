@@ -4830,7 +4830,7 @@ class SuggestionEngine(
                     fixedPhoneticStrip(
                         backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
                     ),
-                    preservePrefix = 2,
+                    preservePrefix = if (latinForm(composing) == backend.scheme.transliterate(composing)) 1 else 2,
                 ).take(limit)
             }
             if (!phoneticMixing) {
