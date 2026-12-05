@@ -4826,7 +4826,11 @@ class SuggestionEngine(
     ): List<String> {
         if (composing.isEmpty()) {
             return applyKeyboardContext(
-                nextWords(previousWord, previousWord2, maxOf(limit, RERANK_POOL), previousWord3),
+                nextWords(
+                    previousWord, previousWord2,
+                    if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
+                    previousWord3,
+                ),
                 enabled = useKeyboardContext,
             ).take(limit)
         }
