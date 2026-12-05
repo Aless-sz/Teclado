@@ -408,9 +408,11 @@ class SuggestionEngine(
     var keyboardContextSnapshot: KeyboardContextPredictor.ContextSnapshot? = null
 
     /** Applies Keyboard's lightweight context ranking without changing candidate membership. */
-    private fun applyKeyboardContext(words: List<String>): List<String> {
+    private fun applyKeyboardContext(words: List<String>, preservePrefix: Int = 0): List<String> {
         val snapshot = keyboardContextSnapshot ?: return words
-        return KeyboardContextPredictor.rank(words, snapshot, Locale.ROOT).map { it.word }
+        val pinned = words.take(preservePrefix.coerceIn(0, words.size))
+        val candidates = words.drop(pinned.size)
+        return pinned + KeyboardContextPredictor.rank(candidates, snapshot, Locale.ROOT).map { it.word }
     }
 
     /**
@@ -4812,7 +4814,7 @@ class SuggestionEngine(
         }
         if (completionLanguage != null) {
             return applyKeyboardContext(
-                nativeCompletions(completionLanguage, composing, maxOf(limit, RERANK_POOL)),
+                nativeCompletions(completionLanguage, composing, previousWord, maxOf(limit, RERANK_POOL)),
             ).take(limit)
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
@@ -4828,17 +4830,19 @@ class SuggestionEngine(
                     fixedPhoneticStrip(
                         backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, source, latinCompletions,
                     )
-                ).take(limit)
+                , preservePrefix = 2).take(limit)
             }
             if (!phoneticMixing) {
                 return applyKeyboardContext(
                     nativeReadings(backend, composing, maxOf(limit, RERANK_POOL), previousWord, previousWord2),
+                    preservePrefix = 1,
                 ).take(limit)
             }
             return applyKeyboardContext(
                 phoneticStrip(
                     backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), phoneticSlots, latinCompletions,
-                )
+                ),
+                preservePrefix = 1,
             ).take(limit)
         }
 
@@ -5134,8 +5138,11 @@ class SuggestionEngine(
         }
 
         val typedWord = accented?.first?.lowercase() ?: lower
+        // Context may rank candidates, but the existing slip/completion guards
+        // must run after it so a known typed word cannot be displaced.
+        val contextRanked = applyKeyboardContext(reordered ?: ranked)
         val slipped = slipKeepsItsPlace(
-            reordered ?: ranked, sorted.map { it.first }, typedWord, slips, minOf(limit, phoneticSlots),
+            contextRanked, sorted.map { it.first }, typedWord, slips, minOf(limit, phoneticSlots),
         )
         val order = completionStaysShown(
             slipsStayBelow(slipped, typedWord, slips, limit, phoneticSlots),
@@ -5151,9 +5158,9 @@ class SuggestionEngine(
                 .flatMap { if (it.contains('@')) sequenceOf(it) else caseExactForms(it, composing).asSequence() }
                 .distinct()
                 .toList()
-            return applyKeyboardContext(expanded).take(limit)
+            return applyKeyboardContext(expanded, preservePrefix = 1).take(limit)
         }
-        val latin = applyKeyboardContext(order)
+        val latin = order
             .take(limit)
             // Emails are stored verbatim; case-matching the typed prefix would
             // corrupt the address ("John" -> "John.doe@..."). Commit as stored.
@@ -5161,8 +5168,11 @@ class SuggestionEngine(
             // re-cased to follow what they have typed so far — the typed
             // pattern still wins, so a deliberate "BOSTON" is not undone.
             .map { if (it.contains('@')) it else matchCase(composing, displayForm(it, lower)) }
-        if (ambiguous) return applyKeyboardContext(latin)
-        return applyKeyboardContext(withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots))
+        if (ambiguous) return latin
+        return applyKeyboardContext(
+            withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots),
+            preservePrefix = 1,
+        )
     }
 
     /**
