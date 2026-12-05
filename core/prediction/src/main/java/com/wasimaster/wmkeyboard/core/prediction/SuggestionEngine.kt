@@ -4820,7 +4820,7 @@ class SuggestionEngine(
             return applyKeyboardContext(
                 nextWords(
                     previousWord, previousWord2,
-                    maxOf(limit, if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else RERANK_POOL),
+                    if (hasFreshKeyboardContext(useKeyboardContext)) maxOf(limit, NATIVE_COMPLETION_POOL) else limit,
                     previousWord3,
                 ),
                 enabled = useKeyboardContext,
@@ -4830,7 +4830,7 @@ class SuggestionEngine(
             return applyKeyboardContext(
                 nativeCompletions(
                     completionLanguage, composing, previousWord,
-                    maxOf(limit, if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else RERANK_POOL),
+                    if (hasFreshKeyboardContext(useKeyboardContext)) maxOf(limit, NATIVE_COMPLETION_POOL) else limit,
                 ),
                 preservePrefix = 1,
                 enabled = useKeyboardContext,
@@ -4858,7 +4858,7 @@ class SuggestionEngine(
                 ).take(limit)
             }
             return phoneticStrip(
-                backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL),
+                backend, composing, previousWord, previousWord2, maxOf(limit, RERANK_POOL), limit,
                 phoneticSlots, useKeyboardContext, latinCompletions,
             ).take(limit)
         }
@@ -4958,11 +4958,15 @@ class SuggestionEngine(
         // hold the fused misspelling as a word and the real spelling hardly
         // at all (#215, #240).
         var recased: String? = null
+        var shadowedApostropheCommit: String? = null
         if (!ambiguous) {
             apostropheReading(lower)?.let {
                 merged.merge(it.spelling, it.score, ::maxOf)
                 it.typedScore?.let { lifted -> merged.merge(lower, lifted, ::maxOf) }
                 if (it.shadowed && it.spelling.equals(lower, ignoreCase = true)) recased = it.spelling
+                if (it.shadowed && !it.spelling.equals(lower, ignoreCase = true)) {
+                    shadowedApostropheCommit = it.spelling
+                }
             }
             // The same for a compound typed without its hyphen: "чтото" is
             // *что-то*, "wellpaid" is *well-paid*.
@@ -5093,7 +5097,10 @@ class SuggestionEngine(
 
         // The words predicted before any letter was typed, while the letters
         // still lead to them; after every boost, so their place is fixed.
-        if (!ambiguous) carryFollowers(lower, known, merged, previousWord, previousWord2, previousWord3, phoneticSlots)
+        if (!ambiguous) carryFollowers(
+            lower, known, merged, previousWord, previousWord2, previousWord3,
+            phoneticSlots, useKeyboardContext,
+        )
 
         // The user's own say (#99), after every evidence-based boost so it
         // is worth the same wherever the word came from.
@@ -5163,8 +5170,12 @@ class SuggestionEngine(
         // A fully typed, known word is the commit target; keep it ahead of
         // carried followers before contextual ranking starts.
         val protectedBase = if (known && hasFreshKeyboardContext(useKeyboardContext)) {
-            listOfNotNull(contextBase.firstOrNull { it.equals(typedWord, ignoreCase = true) }) +
-                contextBase.filterNot { it.equals(typedWord, ignoreCase = true) }
+            val protectedWords = listOfNotNull(shadowedApostropheCommit, typedWord)
+            protectedWords.mapNotNull { protected ->
+                contextBase.firstOrNull { it.equals(protected, ignoreCase = true) }
+            }.distinct() + contextBase.filterNot { candidate ->
+                protectedWords.any { it.equals(candidate, ignoreCase = true) }
+            }
         } else {
             contextBase
         }
@@ -7295,6 +7306,7 @@ class SuggestionEngine(
         previousWord: String?,
         previousWord2: String?,
         limit: Int,
+        outputLimit: Int,
         slots: Int,
         useKeyboardContext: Boolean,
         latinCompletions: () -> List<String>,
@@ -7306,9 +7318,9 @@ class SuggestionEngine(
         val rankedNative = applyKeyboardContext(native, preservePrefix = 1, enabled = useKeyboardContext)
         val literal = latinForm(composing)
         val latinLeads = scriptVerdict(backend, composing, previousWord).script == PhoneticScript.LATIN
-        val pin = (slots - 1).coerceIn(1, maxOf(1, limit - 1))
+        val pin = (slots - 1).coerceIn(1, maxOf(1, outputLimit - 1))
         if (!latinLeads && detectedLanguageId() != EN) {
-            return pinned(rankedNative, literal, pin).take(limit)
+            return pinned(rankedNative, literal, pin).take(outputLimit)
         }
         val latin = LinkedHashSet<String>()
         latin.add(literal)
@@ -7323,7 +7335,7 @@ class SuggestionEngine(
         } else {
             rankedNative.take(1) + rankedLatin + rankedNative.drop(1)
         }
-        return ordered.distinct().take(limit)
+        return ordered.distinct().take(outputLimit)
     }
 
     /**
@@ -7647,6 +7659,7 @@ class SuggestionEngine(
         previousWord2: String?,
         previousWord3: String?,
         visible: Int = 0,
+        useKeyboardContext: Boolean = true,
     ) {
         if (previousWord == null) return
         // The user's next-word reach moves the two knobs this has
@@ -7663,7 +7676,15 @@ class SuggestionEngine(
         // still stay out below MORE; only its [visible] best, the ones the
         // user was looking at, ride along.
         val shown = if (visible > 0) {
-            nextWords(previousWord, previousWord2, maxOf(visible, SHOWN_FOLLOWER_ASK), previousWord3).take(visible)
+            val shownPool = if (hasFreshKeyboardContext(useKeyboardContext)) {
+                maxOf(visible, NATIVE_COMPLETION_POOL)
+            } else {
+                maxOf(visible, SHOWN_FOLLOWER_ASK)
+            }
+            applyKeyboardContext(
+                nextWords(previousWord, previousWord2, shownPool, previousWord3),
+                enabled = useKeyboardContext,
+            ).take(visible)
         } else {
             emptyList()
         }
