@@ -50,7 +50,7 @@ Integrar sugerencias contextuales opcionales en el teclado Android, usando únic
 - Pull request #1: abierto; no fusionado.
 - Título del PR actualizado a Keyboard.
 - CodeRabbit revisó el head `00e4f550` el 2026-12-05 y señaló problemas de ranking, privacidad, expiración y efectos sobre decodificación automática. Se aplicaron correcciones adicionales en commits posteriores; falta revisar el nuevo head.
-- Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. Para el head consultado `8dcfa5f`, GitHub Actions no registraba ejecuciones ni estados de CI; tras los commits más recientes se debe volver a consultar. CI sigue sin verificar.
+- Una ejecución anterior de PMD excedió el límite de 180 segundos; por tanto, ese análisis quedó incompleto. Para el head consultado `8dcfa5f`, GitHub Actions no registraba ejecuciones ni estados de CI; los commits posteriores también requieren una nueva consulta. CI sigue sin verificar.
 - El repositorio tiene `.github/workflows/ci.yml`, pero no se encontró una ejecución asociada al head consultado. CI/compilación Android y suite completa de pruebas: pendientes de verificar; no se registran como exitosas.
 
 ## Próximos pasos
