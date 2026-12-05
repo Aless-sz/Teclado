@@ -4815,6 +4815,7 @@ class SuggestionEngine(
         if (completionLanguage != null) {
             return applyKeyboardContext(
                 nativeCompletions(completionLanguage, composing, previousWord, maxOf(limit, RERANK_POOL)),
+                preservePrefix = 1,
             ).take(limit)
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
