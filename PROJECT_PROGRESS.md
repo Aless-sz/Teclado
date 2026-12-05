@@ -112,3 +112,7 @@ Commit:
 
 Commit:
 - fc72f5390d7ac8c5704b37863c655a15b27d1519 — limpia el contexto al entrar en una aplicación configurada como privada.
+- [x] La elegibilidad predictiva rechaza también el estado seguro del editor (`secureField`), además de comprobar tipo de campo, incógnito global y privado por aplicación.
+
+Commit:
+- 9f0c7845d75d4006d8d404602a359a69fa51a293 — refuerza el filtro de elegibilidad con el estado seguro del editor.
