@@ -4834,7 +4834,7 @@ class SuggestionEngine(
             return applyKeyboardContext(
                 nativeCompletions(
                     completionLanguage, composing, previousWord,
-                    if (hasFreshKeyboardContext()) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
+                    if (hasFreshKeyboardContext(useKeyboardContext)) NATIVE_COMPLETION_POOL else maxOf(limit, RERANK_POOL),
                 ),
                 preservePrefix = 1,
                 enabled = useKeyboardContext,
